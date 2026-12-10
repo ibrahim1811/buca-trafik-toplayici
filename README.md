@@ -6,13 +6,14 @@
 
 - **Araç rotaları:** Ev ↔ Şirinyer rotası için "şu an" ve "normalde" kaç dakika sürdüğü, gecikme ve doluluk seviyesi. TomTom'dan 10 dakikada bir alınır.
 - **Otobüs hatları:** 875, 285, 284, 866 ve 104 numaralı hatların her iki yönü için tahmini otobüs süresi. Ev durağından binince ve ev durağına kadar geçen süre ayrıca hesaplanır. 15 dakikada bir güncellenir. TomTom, hattın gerçek güzergahını takip eder; üstüne durak kaybı eklenir.
-- **ESHOT canlı konum** (isteğe bağlı, varsayılan kapalı): `eshot_canli: true` ile açılır.
+- **Kalibrasyon:** ESHOT otobüs konumları dakikada bir yalnızca ölçüm için kaydedilir. `kalibre.py` her gece otobüslerin gerçek bölüm sürelerini TomTom tahminiyle karşılaştırır ve hat, bölüm ve saat bazında düzeltme çarpanı öğrenir.
 
 Algoritma ve veri formatı `docs/veri_formati.md` dosyasında anlatılıyor. Yol Bul projesinden çıkarılan API notları `docs/yol_bul_notlari.md` dosyasında.
 
 ## Nasıl çalışıyor?
 
 - `.github/workflows/toplayici.yml` her 10 dakikada bir tetiklenir. Aynı anda tek çalışma olur: biri bitince sıradaki başlar ve `bulut.py` 30 dakikalık bir bloğu toplar.
+- `.github/workflows/kalibre.yml` her gece TR 00:20'de bir önceki günün kalibrasyonunu yapar.
 - `.github/workflows/canli-tut.yml` ayda bir çalışır ve GitHub'ın 60 gün commit olmayan repoda zamanlamayı kapatmasını önler.
 - Elle çalıştırmak için: Actions → **toplayici** → Run workflow.
 

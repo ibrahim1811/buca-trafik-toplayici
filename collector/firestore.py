@@ -56,6 +56,23 @@ class Yukleyici:
 
         islem(self.db.transaction())
 
+    def kalibrasyonlari_oku(self) -> dict:
+        return {d.id: d.to_dict() for d in self.db.collection("trafik_kalibrasyon").stream()}
+
+    def kalibrasyon_yaz(self, hy_id: str, doc: dict):
+        self.db.collection("trafik_kalibrasyon").document(hy_id).set(doc)
+
+    def gun_oku(self, tarih: str) -> tuple[list, list]:
+        gun = self._gun(tarih)
+        konum = []
+        for d in gun.collection("eshot_konum").stream():
+            v = d.to_dict()
+            for hat, h in (v.get("hatlar") or {}).items():
+                if "otobusler" in h:
+                    konum.append({"ts": v["ts"], "hat": hat, "otobusler": h["otobusler"]})
+        hat_sure = [d.to_dict() for d in gun.collection("hat_sure").stream()]
+        return konum, hat_sure
+
     def statik_guncel_mi(self, gun_siniri: int = 7) -> bool:
         snap = self.db.collection("trafik_statik").document("meta").get()
         if not snap.exists:

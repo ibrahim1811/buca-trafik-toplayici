@@ -55,7 +55,7 @@ Varsayılan eşikler: `orta` 1.15, `yogun` 1.40, `cok_yogun` 1.80. Kullanılan e
 
 ## Otobüs hattı süreleri (`hat_sureleri`)
 
-ESHOT canlı verisi kullanılmaz (varsayılan `eshot_canli: false`). Her hat ve yön için (`{hat}_{gidis|donus}`, ör. `104_gidis`) hattın açık veri güzergahı TomTom'a `supportingPoints` olarak verilir. TomTom **otobüs modunda** o yolu birebir takip eder. Varsayılan sıklık 15 dakikadır (`otobus_aralik_dk`).
+Kullanıcıya ESHOT canlı verisi gösterilmez (`eshot_canli: false`); konumlar yalnızca kalibrasyon için toplanır. Her hat ve yön için (`{hat}_{gidis|donus}`, ör. `104_gidis`) hattın açık veri güzergahı TomTom'a `supportingPoints` olarak verilir. TomTom **otobüs modunda** o yolu birebir takip eder. Varsayılan sıklık 15 dakikadır (`otobus_aralik_dk`).
 
 **Algoritma** (`collector/otobus.py`):
 
@@ -67,6 +67,23 @@ durma_olasiligi: 07:00–09:30 ve 17:00–19:30 → 0,85 · 06:00–21:00 arası
 - `yol_sn`: TomTom'un güzergah üzerindeki süresi; anlık, trafiksiz ve tarihsel ("normalde") olarak ayrı ayrı alınır.
 - `durak_sayisi`: Güzergaha 35 m'den yakın duraklar. Karşılıklı aynı isimli duraklar tek sayılır.
 - **Ev durağı:** `ev_duraklari` listesindeki bir durak güzergahtaysa o kullanılır, değilse eve en yakın durak (en fazla 800 m) seçilir. TomTom'un rota ilerleme bilgisiyle (`progress`) durağa kadar ve duraktan sonraki süre ayrılır.
+
+### Kalibrasyon (ESHOT ile otomatik)
+
+TomTom bazı yerlerde sıkışıklığı az gösteriyor. Örneğin 875 dönüşünde 19:00'da Şirinyer → Buca Vergi Dairesi için model 7 dk diyor, gözlenen süre 10–12 dk. Bu yüzden tahmin gerçek otobüs hareketine göre düzeltilir:
+
+1. Bulut, ESHOT/İZTEK otobüs konumlarını dakikada bir kaydeder (`kalibrasyon_topla: true`). Bu veri yalnızca ölçüm içindir.
+2. Her hat-yön güzergahı yaklaşık 2 km'lik **bölümlere** ayrılır (`bolum_sinirlari`). İlk sınır 50 m'dedir, böylece kalkış anı yakalanır.
+3. `kalibre.py` her gece (TR 00:20) bir önceki günün verisini işler:
+   - Her otobüsün konumları güzergaha izdüşürülür ve güzergah boyunca ileri giden seferler ayrılır.
+   - Bölüm sınırlarından geçiş zamanları ara değerlemeyle bulunur.
+   - Gerçek süre, aynı saatteki model süresine (`hat_sure` kaydındaki `bolumler`) bölünür ve bir oran elde edilir.
+4. Oranlar kovalara toplanır: `hi_HH` (hafta içi, saat) / `hs_HH` (hafta sonu) × bölüm. Günlük medyan, ağırlıklı ortalamayla birleştirilir (geçmiş en fazla 40, yeni gün en fazla 10 ağırlık).
+5. Tahmin yapılırken her bölümün çarpanı şu sırayla aranır: aynı kova → aynı saat diğer gün tipi → ±1 saat → `genel`. En az 3 ölçüm olmalı, yoksa çarpan 1.
+
+Kayıtta `otobus` kalibre edilmiş, `otobus_ham` düzeltilmemiş süredir. `kalibrasyon.carpan` toplam düzeltme oranını gösterir.
+
+Firestore: `trafik_kalibrasyon/{hat}_{yon}` = `{bolum_sinirlari, kovalar: {"hi_19": {"0": {"f": 1.48, "n": 23}}, "genel": {...}}, guncelleme}`
 
 Özet içinde:
 
@@ -115,7 +132,7 @@ Ham veri asla değiştirilmez. Her satır bağımsız bir JSON nesnesidir ve `ts
 
 | Dosya | Satır alanları |
 |---|---|
-| `tomtom_hat.jsonl` | `hat, yon, id, ad, mesafe_m, durak_sayisi, durma_olasiligi, yol{su_an_sn, trafiksiz_sn, normal_sn, gecikme_sn}, otobus{su_an_sn, trafiksiz_sn, normal_sn}, oran, seviye, ev_duragi{durak_id, ad, yuruyus_m, kadar_durak, kadar_su_an_sn, kadar_normal_sn, sonra_durak, sonra_su_an_sn, sonra_normal_sn}, ham` |
+| `tomtom_hat.jsonl` | `hat, yon, id, ad, mesafe_m, durak_sayisi, durma_olasiligi, yol{su_an_sn, trafiksiz_sn, normal_sn, gecikme_sn}, otobus{su_an_sn, trafiksiz_sn, normal_sn}, otobus_ham{...}, kalibrasyon{bolum, kalibre_bolum, carpan}, bolumler[{bolum, bas_m, bit_m, yol_sn, durak, f, n}], oran, seviye, ev_duragi{durak_id, ad, yuruyus_m, kadar_durak, kadar_su_an_sn, kadar_normal_sn, sonra_durak, sonra_su_an_sn, sonra_normal_sn}, ham` |
 | `tomtom.jsonl` | `rota, su_an_sn, trafiksiz_sn, normal_sn, olayli_sn, gecikme_sn, mesafe_m, kalkis, varis, oran, seviye, ham` |
 | `eshot_konum.jsonl` | `hat, otobusler[{otobus_id, enlem, boylam, yon}], ham` |
 | `eshot_durak.jsonl` | `durak_id, otobusler[{otobus_id, hat, hat_adi, kalan_durak, yon, enlem, boylam, engelli, bisiklet}], ham, web[{hat, hat_adi, mesafe_m, kalan_sn, mesafe_metin, sure_metin}]`, varsa `web_hata` |
@@ -133,6 +150,7 @@ Bulut toplayıcısı (`bulut.py`, GitHub Actions) Firestore'a yazar. Koleksiyon 
 | `trafik_gunler/{tarih}/eshot_durak/{HHMM}` | `{ts, duraklar: {"41352": {otobusler:[...]} veya {hata}}}` (yalnızca `eshot_canli: true` iken) |
 | `trafik_statik/hatlar/liste/{hat}` | `hatlar_statik.json` içindeki hat; güzergah `guzergah_gidis` / `guzergah_donus` alanlarında **GeoPoint listesi** olarak (Firestore iç içe diziyi kabul etmiyor) |
 | `trafik_statik/duraklar` | `{duraklar: [...]}` |
+| `trafik_kalibrasyon/{hat}_{yon}` | Bölüm × saat dilimi kalibrasyon çarpanları |
 | `trafik_statik/meta` | `{hatlar, guncelleme}`; statik veri 7 günde bir yenilenir |
 
 ESHOT "Otobüsüm Nerede" sayfası GitHub IP'lerini engellediği için bulut verisinde `web` alanı yoktur. Android uygulamasının okuyabilmesi için `firestore.rules` dosyasına `trafik_gunler` ve `trafik_statik` için okuma izni eklenmeli.

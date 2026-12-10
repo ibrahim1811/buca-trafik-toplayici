@@ -37,7 +37,7 @@ def eshot_turu(cfg: dict, ts: str) -> tuple[dict, dict, list]:
             kayitlar.append({"ts": ts, "hat": hat, "hata": hata_metni(e)})
             log.warning(f"Hat {hat}: {hata_metni(e)}")
     duraklar = {}
-    for durak in cfg.get("ev_duraklari", []):
+    for durak in cfg.get("ev_duraklari", []) if cfg.get("eshot_canli") else []:
         durak_id = str(durak["durak_id"])
         try:
             otobusler, _ = eshot.durak_yaklasanlar(int(durak_id))
@@ -97,7 +97,12 @@ def main():
 
     eshot.statik_indir(cfg.get("statik_guncelleme_gun", 7))
     hazir = otobus.hazirla(cfg)
-    log.info(f"{len(hazir)} hat-yön güzergahı hazır")
+    try:
+        kalibrasyonlar = yukleyici.kalibrasyonlari_oku()
+    except Exception as e:
+        kalibrasyonlar = {}
+        log.warning(f"Kalibrasyon okunamadı, çarpan 1.0: {hata_metni(e)}")
+    log.info(f"{len(hazir)} hat-yön güzergahı hazır, {len(kalibrasyonlar)} kalibrasyon yüklendi")
 
     def guvenli(ad, fn, *arg):
         try:
@@ -112,7 +117,7 @@ def main():
     tomtom_slot = ilk_slot(cfg["tomtom_aralik_dk"])
     otobus_slot = ilk_slot(cfg["otobus_aralik_dk"])
     eshot_slot = an.replace(second=0, microsecond=0)
-    eshot_acik = cfg.get("eshot_canli", False)
+    eshot_acik = cfg.get("eshot_canli", False) or cfg.get("kalibrasyon_topla", True)
     if not eshot_acik:
         eshot_slot = bitis
     while True:
@@ -131,11 +136,11 @@ def main():
             log.info("Araç: " + ", ".join(f"{k['rota']} {round(k['su_an_sn'] / 60)} dk" if "su_an_sn" in k else f"{k['rota']} HATA" for k in kayitlar))
             tomtom_slot = sonraki_hizali(an, cfg["tomtom_aralik_dk"])
         if an >= otobus_slot:
-            kayitlar = otobus.tur(cfg, sayac, hazir, otobus_slot)
+            kayitlar = otobus.tur(cfg, sayac, hazir, otobus_slot, kalibrasyonlar)
             for k in kayitlar:
                 guvenli("hat", yukleyici.hat_yaz, k)
             guvenli("özet", yukleyici.ozet_guncelle, C.iso(otobus_slot)[:10], [], [], kayitlar)
-            log.info("Otobüs: " + ", ".join(f"{k['id']} {round(k['otobus']['su_an_sn'] / 60)} dk" if "otobus" in k else f"{k['id']} HATA" for k in kayitlar))
+            log.info("Otobüs: " + ", ".join(f"{k['id']} {round(k['otobus']['su_an_sn'] / 60)} dk (×{k['kalibrasyon']['carpan']})" if "otobus" in k else f"{k['id']} HATA" for k in kayitlar))
             otobus_slot = sonraki_hizali(an, cfg["otobus_aralik_dk"])
         if eshot_acik and an >= eshot_slot:
             ts = C.iso(eshot_slot)

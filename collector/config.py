@@ -53,6 +53,7 @@ VARSAYILAN = {
     "eshot_aralik_dk": 1,
     "otobus_aralik_dk": 15,
     "eshot_canli": False,
+    "kalibrasyon_topla": True,
     "calisma_baslangic": "06:00",
     "calisma_bitis": "24:00",
     "saat_dilimi": "Europe/Istanbul",

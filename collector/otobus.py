@@ -14,6 +14,7 @@ DURAK_ESLESME_M = 35
 AYNI_DURAK_M = 80
 BINIS_MAKS_M = 800
 DURAK_KAYBI_SN = 26
+BOLUM_M = 2000
 YONLER = {"gidis": "1", "donus": "2"}
 
 
@@ -47,6 +48,14 @@ def _kumulatif(noktalar: list) -> list[float]:
 def _en_yakin(noktalar: list, enlem: float, boylam: float) -> tuple[int, float]:
     i = min(range(len(noktalar)), key=lambda k: hesap.haversine_m(enlem, boylam, *noktalar[k]))
     return i, hesap.haversine_m(enlem, boylam, *noktalar[i])
+
+
+def bolum_sinirlari(uzunluk_m: float) -> list[int]:
+    """Kalkış anını yakalamak için ilk sınır 50 m; sonra ~BOLUM_M aralıklarla, son sınır bitişe 50 m kala."""
+    son = uzunluk_m - 50
+    adet = max(1, round((son - 50) / BOLUM_M))
+    adim = (son - 50) / adet
+    return [round(50 + i * adim) for i in range(adet + 1)]
 
 
 def hazirla(cfg: dict) -> list[dict]:
@@ -94,6 +103,7 @@ def hazirla(cfg: dict) -> list[dict]:
                 "ad": f"{h['baslangic']} → {h['bitis']}" if yon == "gidis" else f"{h['bitis']} → {h['baslangic']}",
                 "noktalar": noktalar,
                 "uzunluk_m": round(km[-1]),
+                "bolum_sinirlari": bolum_sinirlari(km[-1]),
                 "duraklar": tekil,
                 "binis": binis,
             })
@@ -140,40 +150,81 @@ def sorgula(sayac, hy: dict) -> tuple[dict, list]:
     return rota["summary"], rota.get("progress") or []
 
 
-def kayit(hy: dict, an: datetime, ozet: dict, progress: list, esikler: dict) -> dict:
+def _parcalar(hy: dict, an: datetime, progress: list, toplam_m: float, kal: dict | None) -> list[dict]:
+    """Güzergahı kalibrasyon bölümlerine ayırır; her parçanın yol süresi, durakları ve çarpanı."""
+    from .kalibrasyon import carpan
+    olcek = toplam_m / hy["uzunluk_m"]
+    sinirlar = hy["bolum_sinirlari"]
+    kesimler = [0.0, *sinirlar, float(hy["uzunluk_m"])]
+    parcalar = []
+    for k in range(len(kesimler) - 1):
+        bas, bit = kesimler[k], kesimler[k + 1]
+        if bit <= bas:
+            continue
+        bolum = k - 1 if 0 < k < len(kesimler) - 2 else None
+        f, n = carpan(kal, bolum, an) if bolum is not None else (1.0, 0)
+        parcalar.append({
+            "bas": bas, "bit": bit, "bolum": bolum, "f": f, "n": n,
+            "yol_sn": _ilerleme_sn(progress, bit * olcek) - _ilerleme_sn(progress, bas * olcek),
+        })
+    return parcalar
+
+
+def _sure(hy: dict, parcalar: list[dict], a: float, b: float, yol_olcek: float, kayip: float, kalibre: bool) -> float:
+    toplam = 0.0
+    for p in parcalar:
+        x0, x1 = max(a, p["bas"]), min(b, p["bit"])
+        if x1 <= x0:
+            continue
+        pay = (x1 - x0) / (p["bit"] - p["bas"])
+        durak = sum(1 for d in hy["duraklar"] if x0 <= d["konum_m"] < x1)
+        parca = p["yol_sn"] * yol_olcek * pay + durak * kayip
+        toplam += parca * (p["f"] if kalibre else 1.0)
+    return toplam
+
+
+def kayit(hy: dict, an: datetime, ozet: dict, progress: list, esikler: dict, kal: dict | None = None) -> dict:
     p = durma_olasiligi(an)
-    durak_sayisi = len(hy["duraklar"])
+    kayip = DURAK_KAYBI_SN * p
     yol = {
         "su_an_sn": ozet.get("travelTimeInSeconds"),
         "trafiksiz_sn": ozet.get("noTrafficTravelTimeInSeconds"),
         "normal_sn": ozet.get("historicTrafficTravelTimeInSeconds"),
         "gecikme_sn": ozet.get("trafficDelayInSeconds"),
     }
-    durak_kaybi = durak_sayisi * DURAK_KAYBI_SN * p
-    otobus = {k: round(v + durak_kaybi) for k, v in yol.items() if k != "gecikme_sn" and v is not None}
+    su_an = yol["su_an_sn"] or 1
+    toplam_m = ozet.get("lengthInMeters") or hy["uzunluk_m"]
+    if not progress:
+        progress = [{"distanceInMeters": 0, "travelTimeInSeconds": 0}, {"distanceInMeters": toplam_m, "travelTimeInSeconds": su_an}]
+    parcalar = _parcalar(hy, an, progress, toplam_m, kal)
+    L = float(hy["uzunluk_m"])
+    olcekler = {k: (yol[k] or su_an) / su_an for k in ("su_an_sn", "trafiksiz_sn", "normal_sn")}
+
+    otobus = {k: round(_sure(hy, parcalar, 0, L, o, kayip, True)) for k, o in olcekler.items()}
+    otobus_ham = {k: round(_sure(hy, parcalar, 0, L, o, kayip, False)) for k, o in olcekler.items()}
     oran = hesap.oran(yol["su_an_sn"], yol["trafiksiz_sn"])
 
     ev_duragi = None
-    if hy["binis"] and progress and yol["su_an_sn"]:
-        toplam_m = ozet.get("lengthInMeters") or hy["uzunluk_m"]
-        konum_m = hy["binis"]["konum_m"] * toplam_m / hy["uzunluk_m"]
-        kadar_pay = min(1.0, _ilerleme_sn(progress, konum_m) / yol["su_an_sn"])
-        kadar_durak = sum(1 for d in hy["duraklar"] if d["konum_m"] < hy["binis"]["konum_m"])
-        sonra_durak = sum(1 for d in hy["duraklar"] if d["konum_m"] > hy["binis"]["konum_m"])
-        normal = yol["normal_sn"] or yol["su_an_sn"]
-        kayip = DURAK_KAYBI_SN * p
+    if hy["binis"]:
+        x = float(hy["binis"]["konum_m"])
         ev_duragi = {
             "durak_id": hy["binis"]["durak_id"],
             "ad": hy["binis"]["ad"],
             "yuruyus_m": hy["binis"]["yuruyus_m"],
-            "kadar_durak": kadar_durak,
-            "kadar_su_an_sn": round(yol["su_an_sn"] * kadar_pay + kadar_durak * kayip),
-            "kadar_normal_sn": round(normal * kadar_pay + kadar_durak * kayip),
-            "sonra_durak": sonra_durak,
-            "sonra_su_an_sn": round(yol["su_an_sn"] * (1 - kadar_pay) + sonra_durak * kayip),
-            "sonra_normal_sn": round(normal * (1 - kadar_pay) + sonra_durak * kayip),
+            "kadar_durak": sum(1 for d in hy["duraklar"] if d["konum_m"] < x),
+            "kadar_su_an_sn": round(_sure(hy, parcalar, 0, x, 1.0, kayip, True)),
+            "kadar_normal_sn": round(_sure(hy, parcalar, 0, x, olcekler["normal_sn"], kayip, True)),
+            "sonra_durak": sum(1 for d in hy["duraklar"] if d["konum_m"] > x),
+            "sonra_su_an_sn": round(_sure(hy, parcalar, x, L, 1.0, kayip, True)),
+            "sonra_normal_sn": round(_sure(hy, parcalar, x, L, olcekler["normal_sn"], kayip, True)),
         }
 
+    bolumler = [
+        {"bolum": q["bolum"], "bas_m": round(q["bas"]), "bit_m": round(q["bit"]), "yol_sn": round(q["yol_sn"], 1),
+         "durak": sum(1 for d in hy["duraklar"] if q["bas"] <= d["konum_m"] < q["bit"]), "f": q["f"], "n": q["n"]}
+        for q in parcalar if q["bolum"] is not None
+    ]
+    kalibre = [q for q in bolumler if q["n"]]
     return {
         "ts": C.iso(an),
         "hat": hy["hat"],
@@ -181,10 +232,17 @@ def kayit(hy: dict, an: datetime, ozet: dict, progress: list, esikler: dict) -> 
         "id": hy["id"],
         "ad": hy["ad"],
         "mesafe_m": ozet.get("lengthInMeters"),
-        "durak_sayisi": durak_sayisi,
+        "durak_sayisi": len(hy["duraklar"]),
         "durma_olasiligi": p,
         "yol": yol,
         "otobus": otobus,
+        "otobus_ham": otobus_ham,
+        "kalibrasyon": {
+            "bolum": len(bolumler),
+            "kalibre_bolum": len(kalibre),
+            "carpan": round(otobus["su_an_sn"] / otobus_ham["su_an_sn"], 3) if otobus_ham["su_an_sn"] else 1.0,
+        },
+        "bolumler": bolumler,
         "oran": oran,
         "seviye": hesap.seviye(oran, esikler),
         "ev_duragi": ev_duragi,
@@ -192,14 +250,14 @@ def kayit(hy: dict, an: datetime, ozet: dict, progress: list, esikler: dict) -> 
     }
 
 
-def tur(cfg: dict, sayac, hazir: list[dict], an: datetime) -> list[dict]:
+def tur(cfg: dict, sayac, hazir: list[dict], an: datetime, kalibrasyonlar: dict | None = None) -> list[dict]:
     from .http import hata_metni
     from .tomtom import AnahtarYok, KotaHatasi
     kayitlar = []
     for hy in hazir:
         try:
             ozet, progress = sorgula(sayac, hy)
-            kayitlar.append(kayit(hy, an, ozet, progress, cfg["esikler"]))
+            kayitlar.append(kayit(hy, an, ozet, progress, cfg["esikler"], (kalibrasyonlar or {}).get(hy["id"])))
         except (KotaHatasi, AnahtarYok) as e:
             log.warning(str(e))
             break
