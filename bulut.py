@@ -11,7 +11,7 @@ from collector import config as C
 from collector import eshot, otobus, tomtom
 from collector.firestore import Yukleyici
 from collector.http import hata_metni
-from collector.scheduler import calisma_saatinde, sonraki_hizali
+from collector.zamanlama import calisma_saatinde, sonraki_hizali
 
 log = logging.getLogger("toplayici")
 
