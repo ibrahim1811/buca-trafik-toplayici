@@ -5,7 +5,7 @@
 ## Ne topluyor?
 
 - **Araç rotaları:** Ev ↔ Şirinyer rotası için "şu an" ve "normalde" kaç dakika sürdüğü, gecikme ve doluluk seviyesi. TomTom'dan 10 dakikada bir alınır.
-- **Otobüs hatları:** 875, 285, 284, 866 ve 104 numaralı hatların her iki yönü için tahmini otobüs süresi. Ev durağından binince ve ev durağına kadar geçen süre ayrıca hesaplanır. 15 dakikada bir güncellenir. TomTom, hattın gerçek güzergahını takip eder; üstüne durak kaybı eklenir.
+- **Otobüs hatları:** 875, 285, 284, 866, 104 ve 465 numaralı hatların her iki yönü için tahmini otobüs süresi. Ev durağından binince ve ev durağına kadar geçen süre ayrıca hesaplanır. 15 dakikada bir güncellenir. TomTom, hattın gerçek güzergahını takip eder; üstüne durak kaybı eklenir.
 - **Kalibrasyon:** ESHOT otobüs konumları dakikada bir yalnızca ölçüm için kaydedilir. `kalibre.py` her gece otobüslerin gerçek bölüm sürelerini TomTom tahminiyle karşılaştırır ve hat, bölüm ve saat bazında düzeltme çarpanı öğrenir.
 
 Algoritma ve veri formatı `docs/veri_formati.md` dosyasında anlatılıyor. Yol Bul projesinden çıkarılan API notları `docs/yol_bul_notlari.md` dosyasında.
@@ -29,7 +29,7 @@ Varsayılan ayarlar `collector/config.py` → `VARSAYILAN` içinde. `TOPLAYICI_C
 
 ### TomTom kullanımı
 
-Günde yaklaşık 940 istek: 2 araç rotası × 6/saat + 10 hat-yön × 4/saat, 18 saat boyunca.
+Günde yaklaşık 1080 istek: 2 araç rotası × 6/saat + 12 hat-yön × 4/saat, 18 saat boyunca.
 
 ## Yerelde deneme
 

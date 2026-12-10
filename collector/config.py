@@ -47,7 +47,7 @@ VARSAYILAN = {
         {"id": "ev_sirinyer", "baslangic": "ev", "bitis": "sirinyer", "aktif": True},
         {"id": "sirinyer_ev", "baslangic": "sirinyer", "bitis": "ev", "aktif": True},
     ],
-    "hatlar": ["875", "285", "284", "866", "104"],
+    "hatlar": ["875", "285", "284", "866", "104", "465"],
     "ev_duraklari": [],
     "tomtom_aralik_dk": 10,
     "eshot_aralik_dk": 1,
