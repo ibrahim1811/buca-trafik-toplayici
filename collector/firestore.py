@@ -1,0 +1,76 @@
+import json
+import os
+from datetime import datetime, timezone
+
+import firebase_admin
+from firebase_admin import credentials, firestore
+from google.cloud.firestore import GeoPoint
+
+from . import config as C
+from . import storage
+
+
+def baglan():
+    if not firebase_admin._apps:
+        icerik = os.getenv("FIREBASE_KEY_JSON", "").strip()
+        if icerik:
+            kimlik = credentials.Certificate(json.loads(icerik))
+        else:
+            kimlik = credentials.Certificate(os.getenv("FIREBASE_KEY_PATH") or str(C.KOK / "firebase-key.json"))
+        firebase_admin.initialize_app(kimlik)
+    return firestore.client()
+
+
+class Yukleyici:
+    def __init__(self, cfg: dict):
+        self.db = baglan()
+        self.cfg = cfg
+
+    def _gun(self, tarih: str):
+        return self.db.collection("gunler").document(tarih)
+
+    def tomtom_yaz(self, kayit: dict):
+        tarih, saat = kayit["ts"][:10], kayit["ts"][11:16].replace(":", "")
+        self._gun(tarih).collection("tomtom").document(f"{saat}_{kayit['rota']}").set(kayit)
+
+    def eshot_yaz(self, ts: str, konumlar: dict, duraklar: dict):
+        tarih, saat = ts[:10], ts[11:16].replace(":", "")
+        gun = self._gun(tarih)
+        gun.collection("eshot_konum").document(saat).set({"ts": ts, "hatlar": konumlar})
+        if duraklar:
+            gun.collection("eshot_durak").document(saat).set({"ts": ts, "duraklar": duraklar})
+
+    def ozet_guncelle(self, tarih: str, tomtom_kayitlari: list, konum_kayitlari: list):
+        ref = self._gun(tarih)
+
+        @firestore.transactional
+        def islem(tx):
+            snap = ref.get(transaction=tx)
+            ozet = snap.to_dict() if snap.exists else storage.bos_ozet(tarih, self.cfg)
+            storage.ozete_ekle(ozet, tomtom_kayitlari, konum_kayitlari, self.cfg)
+            tx.set(ref, ozet)
+
+        islem(self.db.transaction())
+
+    def statik_guncel_mi(self, gun_siniri: int = 7) -> bool:
+        snap = self.db.collection("statik").document("meta").get()
+        if not snap.exists:
+            return False
+        son = snap.to_dict().get("guncelleme")
+        return bool(son) and (datetime.now(timezone.utc) - son).days < gun_siniri
+
+    def statik_yaz(self, hatlar_statik: dict):
+        """Firestore iç içe dizi kabul etmediği için güzergah noktaları GeoPoint listesi olarak yazılır."""
+        statik = self.db.collection("statik")
+        for hat, h in hatlar_statik["hatlar"].items():
+            statik.document("hatlar").collection("liste").document(hat).set({
+                **{k: v for k, v in h.items() if k != "guzergah"},
+                "guzergah_gidis": [GeoPoint(e, b) for e, b in h["guzergah"]["gidis"]],
+                "guzergah_donus": [GeoPoint(e, b) for e, b in h["guzergah"]["donus"]],
+            })
+        statik.document("duraklar").set({"sema_surumu": C.SEMA_SURUMU, "duraklar": hatlar_statik["duraklar"]})
+        statik.document("meta").set({
+            "sema_surumu": C.SEMA_SURUMU,
+            "hatlar": sorted(hatlar_statik["hatlar"]),
+            "guncelleme": datetime.now(timezone.utc),
+        })

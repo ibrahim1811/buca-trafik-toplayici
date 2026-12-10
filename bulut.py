@@ -1,0 +1,134 @@
+"""GitHub Actions'ta arayüzsüz çalışan toplayıcı. Bir sonraki blok sınırına kadar toplar, Firestore'a yazar ve çıkar."""
+import argparse
+import json
+import logging
+import os
+import sys
+import time
+from datetime import timedelta
+
+from collector import config as C
+from collector import eshot, tomtom
+from collector.firestore import Yukleyici
+from collector.http import hata_metni
+from collector.scheduler import calisma_saatinde, sonraki_hizali
+
+log = logging.getLogger("toplayici")
+
+
+def ayarlar() -> dict:
+    cfg = json.loads(json.dumps(C.VARSAYILAN))
+    ek = os.getenv("TOPLAYICI_CONFIG", "").strip()
+    if ek:
+        cfg = C._birlestir(cfg, json.loads(ek))
+    cfg["eshot_web_kullan"] = False
+    return cfg
+
+
+def eshot_turu(cfg: dict, ts: str) -> tuple[dict, dict, list]:
+    konumlar, kayitlar = {}, []
+    for hat in cfg["hatlar"]:
+        try:
+            otobusler, _ = eshot.hat_konumlari(hat)
+            konumlar[hat] = {"otobusler": otobusler}
+            kayitlar.append({"ts": ts, "hat": hat, "otobusler": otobusler})
+        except Exception as e:
+            konumlar[hat] = {"hata": hata_metni(e)}
+            kayitlar.append({"ts": ts, "hat": hat, "hata": hata_metni(e)})
+            log.warning(f"Hat {hat}: {hata_metni(e)}")
+    duraklar = {}
+    for durak in cfg.get("ev_duraklari", []):
+        durak_id = str(durak["durak_id"])
+        try:
+            otobusler, _ = eshot.durak_yaklasanlar(int(durak_id))
+            duraklar[durak_id] = {"otobusler": otobusler}
+        except Exception as e:
+            duraklar[durak_id] = {"hata": hata_metni(e)}
+    return konumlar, duraklar, kayitlar
+
+
+def tomtom_turu(cfg: dict, sayac: tomtom.Sayac, ts: str) -> list:
+    kayitlar = []
+    konumlar = cfg["konumlar"]
+    for rota in [r for r in cfg["rotalar"] if r.get("aktif", True)]:
+        a, b = konumlar.get(rota["baslangic"]), konumlar.get(rota["bitis"])
+        if not a or not b or a.get("enlem") is None or b.get("enlem") is None:
+            log.warning(f"{rota['id']}: koordinat eksik, atlandı")
+            continue
+        try:
+            ozet, _ = tomtom.rota_sorgula(sayac, a, b)
+            kayitlar.append(tomtom.rota_kaydi(rota["id"], ts, ozet, cfg["esikler"]))
+        except Exception as e:
+            kayitlar.append({"ts": ts, "rota": rota["id"], "hata": hata_metni(e)})
+            log.warning(f"TomTom {rota['id']}: {hata_metni(e)}")
+    return kayitlar
+
+
+def statik_kontrol(cfg: dict, yukleyici: Yukleyici):
+    if yukleyici.statik_guncel_mi(cfg.get("statik_guncelleme_gun", 7)):
+        return
+    eshot.statik_indir(zorla=True)
+    yukleyici.statik_yaz(eshot.hatlar_statik_olustur(cfg["hatlar"]))
+    log.info("Statik hat verisi Firestore'a yazıldı")
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--blok-dk", type=int, default=30, help="Bir çalışmanın kapsadığı süre")
+    p.add_argument("--en-az-dk", type=int, default=3)
+    args = p.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    C.klasorleri_olustur()
+    cfg = ayarlar()
+    yukleyici = Yukleyici(cfg)
+    sayac = tomtom.Sayac(cfg)
+
+    an = C.simdi(cfg)
+    bitis = sonraki_hizali(an, args.blok_dk) - timedelta(seconds=20)
+    if (bitis - an).total_seconds() < args.en_az_dk * 60:
+        bitis += timedelta(minutes=args.blok_dk)
+    log.info(f"Toplama {C.iso(an)} — {C.iso(bitis)} arası")
+
+    try:
+        statik_kontrol(cfg, yukleyici)
+    except Exception as e:
+        log.warning(f"Statik veri güncellenemedi: {hata_metni(e)}")
+
+    tomtom_slot = eshot_slot = an.replace(second=0, microsecond=0)
+    hata_sayisi = 0
+
+    while True:
+        an = C.simdi(cfg)
+        if an >= bitis:
+            break
+        if not calisma_saatinde(an, cfg):
+            log.info("Çalışma saatleri dışında, çıkılıyor")
+            break
+        if an >= tomtom_slot:
+            ts = C.iso(tomtom_slot)
+            kayitlar = tomtom_turu(cfg, sayac, ts)
+            for k in kayitlar:
+                yukleyici.tomtom_yaz(k)
+            yukleyici.ozet_guncelle(ts[:10], kayitlar, [])
+            log.info("TomTom: " + ", ".join(f"{k['rota']} {round(k['su_an_sn'] / 60)} dk" if "su_an_sn" in k else f"{k['rota']} HATA" for k in kayitlar))
+            tomtom_slot = sonraki_hizali(an, cfg["tomtom_aralik_dk"])
+        if an >= eshot_slot:
+            ts = C.iso(eshot_slot)
+            konumlar, duraklar, kayitlar = eshot_turu(cfg, ts)
+            yukleyici.eshot_yaz(ts, konumlar, duraklar)
+            yukleyici.ozet_guncelle(ts[:10], [], kayitlar)
+            hatali = sum("hata" in k for k in kayitlar)
+            hata_sayisi += hatali
+            log.info(f"ESHOT {ts[11:16]}: " + ", ".join(f"{h}={len(v.get('otobusler', []))}" for h, v in konumlar.items()) + (f" ({hatali} hata)" if hatali else ""))
+            eshot_slot = sonraki_hizali(an, cfg["eshot_aralik_dk"])
+        bekle = (min(tomtom_slot, eshot_slot, bitis) - C.simdi(cfg)).total_seconds()
+        if bekle > 0:
+            time.sleep(bekle)
+
+    log.info(f"Bitti. Toplam ESHOT hatası: {hata_sayisi}. TomTom bugün: {sayac.durum()['gunluk']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

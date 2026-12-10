@@ -1,6 +1,5 @@
 import json
 import os
-import statistics
 import threading
 from pathlib import Path
 
@@ -59,16 +58,29 @@ def _oku(gun: str, dosya: str):
                 continue
 
 
-def gunluk_ozet(gun: str, cfg: dict) -> dict:
+def bos_ozet(gun: str, cfg: dict) -> dict:
+    return {
+        "sema_surumu": C.SEMA_SURUMU,
+        "tarih": gun,
+        "olusturma": C.iso(C.simdi(cfg)),
+        "esikler": cfg["esikler"],
+        "rotalar": {},
+        "hatlar": {},
+    }
+
+
+def ozete_ekle(ozet: dict, tomtom_kayitlari, konum_kayitlari, cfg: dict) -> dict:
+    """Yerel export ve Firestore aynı hesabı kullanır; aynı slot ikinci kez eklenirse üzerine yazılır."""
     esikler = cfg["esikler"]
-    rotalar: dict = {}
-    for k in _oku(gun, "tomtom.jsonl"):
+    ozet["esikler"] = esikler
+    ozet["olusturma"] = C.iso(C.simdi(cfg))
+    for k in tomtom_kayitlari:
         if "hata" in k or "su_an_sn" not in k:
             continue
-        r = rotalar.setdefault(k["rota"], {"mesafe_m": None, "slotlar": []})
+        r = ozet["rotalar"].setdefault(k["rota"], {"mesafe_m": None, "slotlar": []})
         r["mesafe_m"] = k.get("mesafe_m") or r["mesafe_m"]
         oran = k.get("oran")
-        r["slotlar"].append({
+        slot = {
             "saat": k["ts"][11:16],
             "su_an_dk": hesap.dakika(k["su_an_sn"]),
             "normal_dk": hesap.dakika(k.get("normal_sn")),
@@ -76,8 +88,9 @@ def gunluk_ozet(gun: str, cfg: dict) -> dict:
             "gecikme_dk": hesap.dakika(k.get("gecikme_sn")),
             "oran": oran,
             "seviye": hesap.seviye(oran, esikler),
-        })
-    for r in rotalar.values():
+        }
+        r["slotlar"] = [x for x in r["slotlar"] if x["saat"] != slot["saat"]] + [slot]
+    for r in ozet["rotalar"].values():
         s = r["slotlar"]
         s.sort(key=lambda x: x["saat"])
         en_yogun = max(s, key=lambda x: x["su_an_dk"])
@@ -85,32 +98,22 @@ def gunluk_ozet(gun: str, cfg: dict) -> dict:
         r["en_yogun"] = {"saat": en_yogun["saat"], "su_an_dk": en_yogun["su_an_dk"]}
         r["en_akici"] = {"saat": en_akici["saat"], "su_an_dk": en_akici["su_an_dk"]}
 
-    hatlar: dict = {}
-    for k in _oku(gun, "eshot_konum.jsonl"):
-        h = hatlar.setdefault(k["hat"], {"sorgu": 0, "hatali_sorgu": 0, "aktifler": []})
+    for k in konum_kayitlari:
+        h = ozet["hatlar"].setdefault(k["hat"], {
+            "gozlem_sayisi": 0, "basarili_sorgu": 0, "hatali_sorgu": 0, "ortalama_aktif_otobus": 0,
+        })
         if "hata" in k:
             h["hatali_sorgu"] += 1
             continue
-        h["sorgu"] += 1
-        h["aktifler"].append(len(k.get("otobusler", [])))
-    hat_ozet = {
-        hat: {
-            "gozlem_sayisi": sum(h["aktifler"]),
-            "basarili_sorgu": h["sorgu"],
-            "hatali_sorgu": h["hatali_sorgu"],
-            "ortalama_aktif_otobus": round(statistics.mean(h["aktifler"]), 2) if h["aktifler"] else 0,
-        }
-        for hat, h in hatlar.items()
-    }
+        h["basarili_sorgu"] += 1
+        h["gozlem_sayisi"] += len(k.get("otobusler", []))
+    for h in ozet["hatlar"].values():
+        h["ortalama_aktif_otobus"] = round(h["gozlem_sayisi"] / h["basarili_sorgu"], 2) if h["basarili_sorgu"] else 0
+    return ozet
 
-    return {
-        "sema_surumu": C.SEMA_SURUMU,
-        "tarih": gun,
-        "olusturma": C.iso(C.simdi(cfg)),
-        "esikler": esikler,
-        "rotalar": rotalar,
-        "hatlar": hat_ozet,
-    }
+
+def gunluk_ozet(gun: str, cfg: dict) -> dict:
+    return ozete_ekle(bos_ozet(gun, cfg), _oku(gun, "tomtom.jsonl"), _oku(gun, "eshot_konum.jsonl"), cfg)
 
 
 def disa_aktar(gun: str | None, cfg: dict) -> Path:
@@ -119,6 +122,3 @@ def disa_aktar(gun: str | None, cfg: dict) -> Path:
     json_yaz(yol, gunluk_ozet(gun, cfg))
     return yol
 
-
-def firestore_yukle(yol: Path) -> None:
-    raise NotImplementedError("Aşama 2")
