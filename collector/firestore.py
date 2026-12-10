@@ -27,7 +27,7 @@ class Yukleyici:
         self.cfg = cfg
 
     def _gun(self, tarih: str):
-        return self.db.collection("gunler").document(tarih)
+        return self.db.collection("trafik_gunler").document(tarih)
 
     def tomtom_yaz(self, kayit: dict):
         tarih, saat = kayit["ts"][:10], kayit["ts"][11:16].replace(":", "")
@@ -53,7 +53,7 @@ class Yukleyici:
         islem(self.db.transaction())
 
     def statik_guncel_mi(self, gun_siniri: int = 7) -> bool:
-        snap = self.db.collection("statik").document("meta").get()
+        snap = self.db.collection("trafik_statik").document("meta").get()
         if not snap.exists:
             return False
         son = snap.to_dict().get("guncelleme")
@@ -61,7 +61,7 @@ class Yukleyici:
 
     def statik_yaz(self, hatlar_statik: dict):
         """Firestore iç içe dizi kabul etmediği için güzergah noktaları GeoPoint listesi olarak yazılır."""
-        statik = self.db.collection("statik")
+        statik = self.db.collection("trafik_statik")
         for hat, h in hatlar_statik["hatlar"].items():
             statik.document("hatlar").collection("liste").document(hat).set({
                 **{k: v for k, v in h.items() if k != "guzergah"},

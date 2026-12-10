@@ -87,6 +87,18 @@ Ham veri asla değiştirilmez. Her satır bağımsız bir JSON nesnesidir ve `ts
 | `eshot_konum.jsonl` | `hat, otobusler[{otobus_id, enlem, boylam, yon}], ham` |
 | `eshot_durak.jsonl` | `durak_id, otobusler[{otobus_id, hat, hat_adi, kalan_durak, yon, enlem, boylam, engelli, bisiklet}], ham, web[{hat, hat_adi, mesafe_m, kalan_sn, mesafe_metin, sure_metin}]`, varsa `web_hata` |
 
-## Firestore (Aşama 2)
+## Firestore (Firebase projesi: `yolbulan`)
 
-`gunler/{tarih}` dokümanı = özet JSON'un kendisi. Yükleme `collector/storage.py` → `firestore_yukle()` içine eklenecek.
+Bulut toplayıcısı (`bulut.py`, GitHub Actions) Firestore'a yazar. Koleksiyon adları Yol Bul'unkilerle karışmasın diye `trafik_` ile başlar.
+
+| Yol | İçerik |
+|---|---|
+| `trafik_gunler/{YYYY-MM-DD}` | Günlük özet; yukarıdaki özet JSON'la aynı format. Her turda güncellenir. |
+| `trafik_gunler/{tarih}/tomtom/{HHMM}_{rota}` | Tek TomTom ölçümü (`tomtom.jsonl` satırıyla aynı) |
+| `trafik_gunler/{tarih}/eshot_konum/{HHMM}` | `{ts, hatlar: {"285": {otobusler:[...]} veya {hata}}}` |
+| `trafik_gunler/{tarih}/eshot_durak/{HHMM}` | `{ts, duraklar: {"41352": {otobusler:[...]} veya {hata}}}` |
+| `trafik_statik/hatlar/liste/{hat}` | `hatlar_statik.json` içindeki hat; güzergah `guzergah_gidis` / `guzergah_donus` alanlarında **GeoPoint listesi** olarak (Firestore iç içe diziyi kabul etmiyor) |
+| `trafik_statik/duraklar` | `{duraklar: [...]}` |
+| `trafik_statik/meta` | `{hatlar, guncelleme}`; statik veri 7 günde bir yenilenir |
+
+ESHOT "Otobüsüm Nerede" sayfası GitHub IP'lerini engellediği için bulut verisinde `web` alanı yoktur. Android uygulamasının okuyabilmesi için `firestore.rules` dosyasına `trafik_gunler` ve `trafik_statik` için okuma izni eklenmeli.
