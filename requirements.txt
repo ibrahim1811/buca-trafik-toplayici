@@ -1,0 +1,6 @@
+requests>=2.31
+customtkinter>=5.2
+python-dotenv>=1.0
+tzdata
+pystray>=0.19
+pillow>=10

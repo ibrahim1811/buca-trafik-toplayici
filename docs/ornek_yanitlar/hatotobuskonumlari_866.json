@@ -1,0 +1,36 @@
+{
+  "HataMesaj": "",
+  "HatOtobusKonumlari": [
+    {
+      "OtobusId": 2139,
+      "Yon": 1,
+      "KoorY": "27,20224",
+      "KoorX": "38,40069"
+    },
+    {
+      "OtobusId": 12129,
+      "Yon": 0,
+      "KoorY": "27,37778167",
+      "KoorX": "38,13704167"
+    },
+    {
+      "OtobusId": 2139,
+      "Yon": 1,
+      "KoorY": "27,18865",
+      "KoorX": "38,38633333"
+    },
+    {
+      "OtobusId": 12129,
+      "Yon": 0,
+      "KoorY": "27,15982",
+      "KoorX": "38,38872667"
+    },
+    {
+      "OtobusId": 2139,
+      "Yon": 1,
+      "KoorY": "27,14524667",
+      "KoorX": "38,352815"
+    }
+  ],
+  "HataVarMi": false
+}

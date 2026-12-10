@@ -1,0 +1,14 @@
+.env
+.venv/
+data/
+logs/
+static/
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+config.tmp
+config.json
+firebase-key.json
+*-firebase-adminsdk-*.json

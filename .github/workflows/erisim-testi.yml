@@ -1,0 +1,26 @@
+name: erisim-testi
+on:
+  push:
+    paths: [".github/workflows/erisim-testi.yml"]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: IZTEK ve ESHOT erisimi
+        run: |
+          for h in 875 285 284 866 104; do
+            kod=$(curl -s -m 15 -o /tmp/r.json -w "%{http_code}" https://openapi.izmir.bel.tr/api/iztek/hatotobuskonumlari/$h)
+            echo "::notice title=iztek $h::HTTP $kod $(head -c 90 /tmp/r.json | tr -d '\n')"
+            sleep 1.5
+          done
+          kod=$(curl -s -m 15 -o /tmp/d.json -w "%{http_code}" https://openapi.izmir.bel.tr/api/iztek/duragayaklasanotobusler/40309)
+          echo "::notice title=durak::HTTP $kod $(head -c 90 /tmp/d.json | tr -d '\n')"
+          kod=$(curl -s -m 20 -c /tmp/ck -o /tmp/g.html -w "%{http_code}" https://www.eshot.gov.tr/tr/OtobusumNerede/290)
+          tok=$(grep -oE 'name="__RequestVerificationToken" type="hidden" value="[^"]+"' /tmp/g.html | head -1 | sed -E 's/.*value="([^"]+)"/\1/')
+          kod2=$(curl -s -m 20 -b /tmp/ck -o /tmp/p.html -w "%{http_code}" -X POST --data-urlencode "__RequestVerificationToken=$tok" -d "hatId=&durakId=40309&hatYon=1" https://www.eshot.gov.tr/tr/OtobusumNerede/290)
+          echo "::notice title=eshot web::GET $kod token ${#tok} POST $kod2 tablo $(grep -c only-desktop /tmp/p.html)"
+          kod=$(curl -s -m 15 -o /dev/null -w "%{http_code}" "https://api.tomtom.com/search/2/geocode/izmir.json?key=x")
+          echo "::notice title=tomtom::HTTP $kod (403 = erisilebilir, anahtar gecersiz)"
+          kod=$(curl -s -m 30 -o /dev/null -w "%{http_code}" https://openfiles.izmir.bel.tr/211488/docs/eshot-otobus-hatlari.csv)
+          echo "::notice title=csv::HTTP $kod"

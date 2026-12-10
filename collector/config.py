@@ -1,0 +1,119 @@
+import json
+import os
+import sys
+import threading
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from dotenv import load_dotenv, set_key
+
+KOK = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+CONFIG_YOLU = KOK / "config.json"
+ENV_YOLU = KOK / ".env"
+DATA = KOK / "data"
+RAW = DATA / "raw"
+GEOMETRI = DATA / "geometri"
+EXPORT = DATA / "export"
+SAYAC_YOLU = DATA / "sayac.json"
+STATIK = KOK / "static"
+LOGS = KOK / "logs"
+DOCS = KOK / "docs"
+ORNEK_YANITLAR = DOCS / "ornek_yanitlar"
+
+SEMA_SURUMU = 1
+
+VARSAYILAN = {
+    "sema_surumu": SEMA_SURUMU,
+    "konumlar": {
+        "ev": {
+            "ad": "Ev",
+            "adres": "",
+            "enlem": None,
+            "boylam": None,
+            "elle": False,
+            "dogruluk": None,
+        },
+        "sirinyer": {
+            "ad": "Şirinyer Aktarma Merkezi",
+            "adres": "Şirinyer Aktarma Merkezi, Buca, İzmir",
+            "enlem": None,
+            "boylam": None,
+            "elle": False,
+            "dogruluk": None,
+        },
+    },
+    "rotalar": [
+        {"id": "ev_sirinyer", "baslangic": "ev", "bitis": "sirinyer", "aktif": True},
+        {"id": "sirinyer_ev", "baslangic": "sirinyer", "bitis": "ev", "aktif": True},
+    ],
+    "hatlar": ["875", "285", "284", "866", "104"],
+    "ev_duraklari": [],
+    "tomtom_aralik_dk": 10,
+    "eshot_aralik_dk": 1,
+    "calisma_baslangic": "06:00",
+    "calisma_bitis": "24:00",
+    "saat_dilimi": "Europe/Istanbul",
+    "esikler": {"orta": 1.15, "yogun": 1.40, "cok_yogun": 1.80},
+    "tomtom_gunluk_limit": 2000,
+    "tomtom_aylik_limit": None,
+    "eshot_web_kullan": True,
+    "statik_guncelleme_gun": 7,
+    "acilista_otomatik_baslat": False,
+}
+
+_kilit = threading.RLock()
+
+
+def _birlestir(varsayilan, mevcut):
+    sonuc = dict(varsayilan)
+    for k, v in mevcut.items():
+        if isinstance(v, dict) and isinstance(sonuc.get(k), dict):
+            sonuc[k] = _birlestir(sonuc[k], v)
+        else:
+            sonuc[k] = v
+    return sonuc
+
+
+def yukle() -> dict:
+    with _kilit:
+        if CONFIG_YOLU.exists():
+            mevcut = json.loads(CONFIG_YOLU.read_text(encoding="utf-8"))
+            return _birlestir(VARSAYILAN, mevcut)
+        kaydet(VARSAYILAN)
+        return json.loads(json.dumps(VARSAYILAN))
+
+
+def kaydet(cfg: dict) -> None:
+    with _kilit:
+        gecici = CONFIG_YOLU.with_suffix(".tmp")
+        gecici.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(gecici, CONFIG_YOLU)
+
+
+def tomtom_anahtari() -> str:
+    load_dotenv(ENV_YOLU, override=True)
+    return os.getenv("TOMTOM_API_KEY", "").strip()
+
+
+def tomtom_anahtari_yaz(anahtar: str) -> None:
+    ENV_YOLU.touch(exist_ok=True)
+    set_key(str(ENV_YOLU), "TOMTOM_API_KEY", anahtar.strip(), quote_mode="never")
+    os.environ["TOMTOM_API_KEY"] = anahtar.strip()
+
+
+def tz(cfg: dict | None = None) -> ZoneInfo:
+    return ZoneInfo((cfg or {}).get("saat_dilimi", "Europe/Istanbul"))
+
+
+def simdi(cfg: dict | None = None) -> datetime:
+    return datetime.now(tz(cfg))
+
+
+def iso(dt: datetime) -> str:
+    return dt.isoformat(timespec="seconds")
+
+
+def klasorleri_olustur() -> None:
+    for p in (RAW, GEOMETRI, EXPORT, STATIK, LOGS, ORNEK_YANITLAR):
+        p.mkdir(parents=True, exist_ok=True)
