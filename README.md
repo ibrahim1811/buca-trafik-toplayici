@@ -3,7 +3,8 @@
 Windows'ta çalışan bir veri toplayıcı. Topladığı veriler:
 
 - **TomTom:** Ev ↔ Şirinyer rotası için arabayla "şu an" ve "normalde" kaç dakika sürdüğü, gecikme ve doluluk seviyesi. Varsayılan sıklık 10 dakikada bir.
-- **ESHOT / İZTEK:** 875, 285, 284, 866 ve 104 numaralı hatlardaki otobüslerin anlık konumu ve ev durağına yaklaşan otobüsler. Varsayılan sıklık dakikada bir.
+- **Otobüs hatları:** 875, 285, 284, 866 ve 104 numaralı hatların her iki yönü için tahmini otobüs süresi. TomTom, hattın gerçek güzergahını takip eder; üstüne durak kaybı eklenir. Varsayılan sıklık 15 dakikada bir. Algoritma `docs/veri_formati.md` içinde anlatılıyor.
+- **ESHOT canlı konum** (isteğe bağlı, varsayılan kapalı): Hatlardaki otobüslerin anlık konumu ve ev durağına yaklaşan otobüsler.
 
 Veriler `data/` klasörüne yazılır. Android uygulamasının okuyacağı format `docs/veri_formati.md` dosyasında anlatılıyor.
 
@@ -40,6 +41,22 @@ pip install -r requirements.txt
 3. **Ana ekran**'a dön ve **▶ Başlat**'a bas.
 
 Başlat'a basınca ilk TomTom sorgusu hemen atılır. Sonraki sorgular saatin tam dakikalarına hizalanır: TomTom 06:00, 06:10, 06:20…; ESHOT her dakika başı. 06:00'dan önce ve 24:00'ten sonra istek atılmaz (🌙 Gece modu). Uygulama açık kaldığı sürece her gece 00:05'te bir önceki günün özeti `data/export/ozet_YYYY-MM-DD.json` dosyasına yazılır. **Bugünü dışa aktar** düğmesi aynı özeti istendiği anda üretir.
+
+## Bulutta çalıştırma (GitHub Actions + Firestore)
+
+Bilgisayar kapalıyken `bulut.py`, GitHub Actions'ta TR saatiyle 06:00–24:00 arası çalışır ve verileri Firebase **yolbulan** projesindeki Firestore'a (`trafik_gunler`, `trafik_statik`) yazar. Zamanlanmış görev her 10 dakikada bir tetiklenir; aynı anda tek çalışma olur, bir çalışma bitince sıradaki başlar.
+
+Gereken GitHub Secrets:
+
+| Secret | İçerik |
+|---|---|
+| `TOMTOM_API_KEY` | TomTom anahtarı |
+| `FIREBASE_KEY_JSON` | Firebase servis hesabı JSON'unun tamamı |
+| `TOPLAYICI_CONFIG` | `config.json`'dan `konumlar`, `rotalar`, `hatlar`, `ev_duraklari` (ev bilgisi repoda yer almaz) |
+
+Elle çalıştırmak için: Actions → **toplayici** → Run workflow. `canli-tut` iş akışı ayda bir çalışarak GitHub'ın 60 gün sonra zamanlamayı kapatmasını önler.
+
+TomTom kullanımı: Bulut günde yaklaşık 940 istek atar (2 rota × 6/saat + 10 hat-yön × 4/saat, 18 saat boyunca). Masaüstü uygulaması da aynı anda açıksa bu sayı iki katına çıkar.
 
 ## Klasörler
 

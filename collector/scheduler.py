@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 from . import config as C
-from . import eshot, storage, tomtom
+from . import eshot, otobus, storage, tomtom
 from .http import BaglantiHatasi, LimitHatasi, hata_metni
 
 log = logging.getLogger("toplayici")
@@ -57,6 +57,7 @@ class Toplayici:
             "rotalar": {},
             "hatlar": {},
             "duraklar": {},
+            "otobus": {},
             "eksik_hatlar": [],
             "uyari": None,
         }
@@ -72,6 +73,7 @@ class Toplayici:
             d["rotalar"] = dict(d["rotalar"])
             d["hatlar"] = dict(d["hatlar"])
             d["duraklar"] = dict(d["duraklar"])
+            d["otobus"] = dict(d["otobus"])
         d["kota"] = self.sayac.durum()
         return d
 
@@ -111,6 +113,7 @@ class Toplayici:
             if eksik:
                 log.warning(f"Hat listesinde bulunamayan hatlar: {', '.join(eksik)}")
             storage.json_yaz(C.EXPORT / "hatlar_statik.json", eshot.hatlar_statik_olustur(self.cfg["hatlar"]))
+            self.hazir = otobus.hazirla(self.cfg)
         except Exception as e:
             log.error(f"Statik veri hazırlanamadı: {hata_metni(e)}")
         self.eksik_koordinatlari_bul()
@@ -150,11 +153,14 @@ class Toplayici:
         an = C.simdi(cfg)
         sonraki_t = sonraki_hizali(an, cfg["tomtom_aralik_dk"])
         sonraki_e = sonraki_hizali(an, cfg["eshot_aralik_dk"])
+        sonraki_o = sonraki_hizali(an, cfg["otobus_aralik_dk"])
         son_tik = an
         son_gunluk_kontrol = None
         self._guncelle(sonraki_tomtom=sonraki_t, sonraki_eshot=sonraki_e, mesaj="")
         if calisma_saatinde(an, cfg) and (sonraki_t - an).total_seconds() > 60:
             self._isle("tomtom", self._tomtom_turu, an.replace(second=0, microsecond=0))
+        if calisma_saatinde(an, cfg) and (sonraki_o - an).total_seconds() > 60:
+            self._isle("otobus", self._otobus_turu, an.replace(second=0, microsecond=0))
 
         while not self._dur.wait(1):
             cfg = self.cfg
@@ -163,6 +169,7 @@ class Toplayici:
                 log.warning(f"{int((an - son_tik).total_seconds() // 60)} dakika boşluk (bilgisayar uykuda olabilir), geriye dönük doldurulmuyor")
                 sonraki_t = sonraki_hizali(an, cfg["tomtom_aralik_dk"])
                 sonraki_e = sonraki_hizali(an, cfg["eshot_aralik_dk"])
+                sonraki_o = sonraki_hizali(an, cfg["otobus_aralik_dk"])
             son_tik = an
 
             if son_gunluk_kontrol != an.date() and an.hour * 60 + an.minute >= 5:
@@ -180,15 +187,19 @@ class Toplayici:
                 log.info("Gece modu bitti, toplama sürüyor")
                 self._guncelle(mod="topluyor", mesaj="")
 
-            if an >= sonraki_e:
+            if an >= sonraki_o:
                 if mesai:
+                    self._isle("otobus", self._otobus_turu, sonraki_o)
+                sonraki_o = sonraki_hizali(an, cfg["otobus_aralik_dk"])
+            if an >= sonraki_e:
+                if mesai and cfg.get("eshot_canli", False):
                     self._isle("eshot", self._eshot_turu, sonraki_e)
                 sonraki_e = sonraki_hizali(an, cfg["eshot_aralik_dk"])
             if an >= sonraki_t:
                 if mesai:
                     self._isle("tomtom", self._tomtom_turu, sonraki_t)
                 sonraki_t = sonraki_hizali(an, cfg["tomtom_aralik_dk"])
-            self._guncelle(sonraki_tomtom=sonraki_t, sonraki_eshot=sonraki_e)
+            self._guncelle(sonraki_tomtom=min(sonraki_t, sonraki_o), sonraki_eshot=sonraki_e if cfg.get("eshot_canli", False) else None)
 
     def _isle(self, ad: str, fn, *arg):
         with self._kilit:
@@ -297,6 +308,22 @@ class Toplayici:
             self._guncelle(uyari=yaklasti)
             log.warning(yaklasti)
         self._baglanti_durumu(hatalar, toplam)
+
+    # ── otobüs hatları (TomTom, hat güzergahı üzerinden) ─────────────────────
+    def _otobus_turu(self, slot: datetime):
+        if not getattr(self, "hazir", None):
+            self.hazir = otobus.hazirla(self.cfg)
+        kayitlar = otobus.tur(self.cfg, self.sayac, self.hazir, slot)
+        hatalar = []
+        for k in kayitlar:
+            storage.satir_ekle("tomtom_hat.jsonl", k)
+            if "hata" in k:
+                hatalar.append(k)
+            else:
+                with self._kilit:
+                    self.durum["otobus"][k["id"]] = k
+        if kayitlar and len(hatalar) == len(kayitlar):
+            self._guncelle(uyari=f"Otobüs süreleri alınamadı: {hatalar[0]['hata']}")
 
     # ── günlük işler ───────────────────────────────────────────────────────
     def _gunluk_isler(self, an: datetime):

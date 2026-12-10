@@ -53,6 +53,38 @@ Varsayılan eşikler: `orta` 1.15, `yogun` 1.40, `cok_yogun` 1.80. Kullanılan e
 - `slotlar` yalnızca başarılı sorguları içerir. Hatalı sorgular ham veride `hata` alanıyla durur.
 - `gozlem_sayisi`: Gün boyunca görülen otobüs konumu sayısı. `ortalama_aktif_otobus`: Bir sorgudaki ortalama otobüs sayısı.
 
+## Otobüs hattı süreleri (`hat_sureleri`)
+
+ESHOT canlı verisi kullanılmaz (varsayılan `eshot_canli: false`). Her hat ve yön için (`{hat}_{gidis|donus}`, ör. `104_gidis`) hattın açık veri güzergahı TomTom'a `supportingPoints` olarak verilir. TomTom **otobüs modunda** o yolu birebir takip eder. Varsayılan sıklık 15 dakikadır (`otobus_aralik_dk`).
+
+**Algoritma** (`collector/otobus.py`):
+
+```
+otobus_sn = yol_sn + durak_sayisi × 26 sn × durma_olasiligi(saat)
+durma_olasiligi: 07:00–09:30 ve 17:00–19:30 → 0,85 · 06:00–21:00 arası diğer saatler → 0,65 · gece → 0,45 · hafta sonu ×0,85
+```
+
+- `yol_sn`: TomTom'un güzergah üzerindeki süresi; anlık, trafiksiz ve tarihsel ("normalde") olarak ayrı ayrı alınır.
+- `durak_sayisi`: Güzergaha 35 m'den yakın duraklar. Karşılıklı aynı isimli duraklar tek sayılır.
+- **Ev durağı:** `ev_duraklari` listesindeki bir durak güzergahtaysa o kullanılır, değilse eve en yakın durak (en fazla 800 m) seçilir. TomTom'un rota ilerleme bilgisiyle (`progress`) durağa kadar ve duraktan sonraki süre ayrılır.
+
+Özet içinde:
+
+```json
+"hat_sureleri": {
+  "104_gidis": {
+    "hat": "104", "yon": "gidis", "ad": "BUCA TOPLU KONUTLARI → KONAK", "mesafe_m": 19063, "durak_sayisi": 58,
+    "ev_duragi": {"durak_id": 41352, "ad": "Kolej", "yuruyus_m": 182},
+    "slotlar": [{"saat": "08:15", "otobus_dk": 72, "otobus_normal_dk": 66, "otobus_trafiksiz_dk": 62, "yol_dk": 58,
+                 "oran": 1.18, "seviye": "orta", "ev_kadar_dk": 16, "ev_sonra_dk": 54}],
+    "en_yogun": {"saat": "08:15", "otobus_dk": 72}, "en_akici": {"saat": "06:00", "otobus_dk": 58}
+  }
+}
+```
+
+- `ev_sonra_dk`: Ev durağından binince hattın sonuna kadar geçen süre (gidişte "evden şehre").
+- `ev_kadar_dk`: Hattın başından ev durağına kadar geçen süre (dönüşte "şehirden eve").
+
 ## Statik hat verisi: `data/export/hatlar_statik.json`
 
 ```json
@@ -83,6 +115,7 @@ Ham veri asla değiştirilmez. Her satır bağımsız bir JSON nesnesidir ve `ts
 
 | Dosya | Satır alanları |
 |---|---|
+| `tomtom_hat.jsonl` | `hat, yon, id, ad, mesafe_m, durak_sayisi, durma_olasiligi, yol{su_an_sn, trafiksiz_sn, normal_sn, gecikme_sn}, otobus{su_an_sn, trafiksiz_sn, normal_sn}, oran, seviye, ev_duragi{durak_id, ad, yuruyus_m, kadar_durak, kadar_su_an_sn, kadar_normal_sn, sonra_durak, sonra_su_an_sn, sonra_normal_sn}, ham` |
 | `tomtom.jsonl` | `rota, su_an_sn, trafiksiz_sn, normal_sn, olayli_sn, gecikme_sn, mesafe_m, kalkis, varis, oran, seviye, ham` |
 | `eshot_konum.jsonl` | `hat, otobusler[{otobus_id, enlem, boylam, yon}], ham` |
 | `eshot_durak.jsonl` | `durak_id, otobusler[{otobus_id, hat, hat_adi, kalan_durak, yon, enlem, boylam, engelli, bisiklet}], ham, web[{hat, hat_adi, mesafe_m, kalan_sn, mesafe_metin, sure_metin}]`, varsa `web_hata` |
@@ -95,8 +128,9 @@ Bulut toplayıcısı (`bulut.py`, GitHub Actions) Firestore'a yazar. Koleksiyon 
 |---|---|
 | `trafik_gunler/{YYYY-MM-DD}` | Günlük özet; yukarıdaki özet JSON'la aynı format. Her turda güncellenir. |
 | `trafik_gunler/{tarih}/tomtom/{HHMM}_{rota}` | Tek TomTom ölçümü (`tomtom.jsonl` satırıyla aynı) |
+| `trafik_gunler/{tarih}/hat_sure/{HHMM}_{hat}_{yon}` | Tek hat süresi ölçümü (`tomtom_hat.jsonl` satırıyla aynı) |
 | `trafik_gunler/{tarih}/eshot_konum/{HHMM}` | `{ts, hatlar: {"285": {otobusler:[...]} veya {hata}}}` |
-| `trafik_gunler/{tarih}/eshot_durak/{HHMM}` | `{ts, duraklar: {"41352": {otobusler:[...]} veya {hata}}}` |
+| `trafik_gunler/{tarih}/eshot_durak/{HHMM}` | `{ts, duraklar: {"41352": {otobusler:[...]} veya {hata}}}` (yalnızca `eshot_canli: true` iken) |
 | `trafik_statik/hatlar/liste/{hat}` | `hatlar_statik.json` içindeki hat; güzergah `guzergah_gidis` / `guzergah_donus` alanlarında **GeoPoint listesi** olarak (Firestore iç içe diziyi kabul etmiyor) |
 | `trafik_statik/duraklar` | `{duraklar: [...]}` |
 | `trafik_statik/meta` | `{hatlar, guncelleme}`; statik veri 7 günde bir yenilenir |

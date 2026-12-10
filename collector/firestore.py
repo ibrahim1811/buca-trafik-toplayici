@@ -33,6 +33,10 @@ class Yukleyici:
         tarih, saat = kayit["ts"][:10], kayit["ts"][11:16].replace(":", "")
         self._gun(tarih).collection("tomtom").document(f"{saat}_{kayit['rota']}").set(kayit)
 
+    def hat_yaz(self, kayit: dict):
+        tarih, saat = kayit["ts"][:10], kayit["ts"][11:16].replace(":", "")
+        self._gun(tarih).collection("hat_sure").document(f"{saat}_{kayit['id']}").set(kayit)
+
     def eshot_yaz(self, ts: str, konumlar: dict, duraklar: dict):
         tarih, saat = ts[:10], ts[11:16].replace(":", "")
         gun = self._gun(tarih)
@@ -40,14 +44,14 @@ class Yukleyici:
         if duraklar:
             gun.collection("eshot_durak").document(saat).set({"ts": ts, "duraklar": duraklar})
 
-    def ozet_guncelle(self, tarih: str, tomtom_kayitlari: list, konum_kayitlari: list):
+    def ozet_guncelle(self, tarih: str, tomtom_kayitlari: list, konum_kayitlari: list, hat_kayitlari: list = ()):
         ref = self._gun(tarih)
 
         @firestore.transactional
         def islem(tx):
             snap = ref.get(transaction=tx)
             ozet = snap.to_dict() if snap.exists else storage.bos_ozet(tarih, self.cfg)
-            storage.ozete_ekle(ozet, tomtom_kayitlari, konum_kayitlari, self.cfg)
+            storage.ozete_ekle(ozet, tomtom_kayitlari, konum_kayitlari, self.cfg, hat_kayitlari)
             tx.set(ref, ozet)
 
         islem(self.db.transaction())

@@ -95,9 +95,9 @@ class Uygulama(ctk.CTk):
         self.kart_alani.grid(row=2, column=0, columnspan=2, sticky="ew")
         self._rota_kartlarini_kur()
 
-        self.hat_panel = Panel(sekme, "Hatlar")
+        self.hat_panel = Panel(sekme, "Otobüs hatları — gidiş (şehre)")
         self.hat_panel.grid(row=3, column=0, sticky="nsew", padx=6, pady=6)
-        self.durak_panel = Panel(sekme, "Ev durağına yaklaşan otobüsler")
+        self.durak_panel = Panel(sekme, "Otobüs hatları — dönüş (eve)")
         self.durak_panel.grid(row=3, column=1, sticky="nsew", padx=6, pady=6)
 
         self.log_kutu = ctk.CTkTextbox(sekme, font=ctk.CTkFont(family="Consolas", size=11), wrap="none")
@@ -169,6 +169,10 @@ class Uygulama(ctk.CTk):
 
         baslik("ESHOT")
         alan("hatlar", "Hatlar (virgülle)", ", ".join(cfg["hatlar"]))
+        self.canli_var = ctk.BooleanVar(value=cfg.get("eshot_canli", False))
+        ctk.CTkCheckBox(kaydir, text="ESHOT canlı otobüs konumlarını da topla (kapalıyken yalnızca TomTom kullanılır)",
+                        variable=self.canli_var).grid(row=satir[0], column=0, columnspan=3, sticky="w", pady=3)
+        satir[0] += 1
         self.web_var = ctk.BooleanVar(value=cfg.get("eshot_web_kullan", True))
         ctk.CTkCheckBox(kaydir, text="ESHOT 'Otobüsüm Nerede' sayfasından resmi kalan süreyi de al",
                         variable=self.web_var).grid(row=satir[0], column=0, columnspan=3, sticky="w", pady=3)
@@ -176,6 +180,7 @@ class Uygulama(ctk.CTk):
 
         baslik("Zamanlama")
         alan("tomtom_aralik_dk", "TomTom aralığı (dk)", cfg["tomtom_aralik_dk"])
+        alan("otobus_aralik_dk", "Otobüs hattı aralığı (dk)", cfg["otobus_aralik_dk"])
         alan("eshot_aralik_dk", "ESHOT aralığı (dk)", cfg["eshot_aralik_dk"])
         alan("calisma_baslangic", "Çalışma başlangıcı", cfg["calisma_baslangic"])
         alan("calisma_bitis", "Çalışma bitişi", cfg["calisma_bitis"])
@@ -275,6 +280,7 @@ class Uygulama(ctk.CTk):
             cfg["tomtom_aylik_limit"] = sayi("tomtom_aylik_limit", int, True)
             cfg["tomtom_aralik_dk"] = max(1, sayi("tomtom_aralik_dk"))
             cfg["eshot_aralik_dk"] = max(1, sayi("eshot_aralik_dk"))
+            cfg["otobus_aralik_dk"] = max(5, sayi("otobus_aralik_dk"))
             for k in ("calisma_baslangic", "calisma_bitis"):
                 datetime.strptime(a[k].get().strip().replace("24:00", "23:59"), "%H:%M")
                 cfg[k] = a[k].get().strip()
@@ -287,6 +293,7 @@ class Uygulama(ctk.CTk):
         for r in cfg["rotalar"]:
             r["aktif"] = self.rota_degiskenleri[r["id"]].get()
         cfg["eshot_web_kullan"] = self.web_var.get()
+        cfg["eshot_canli"] = self.canli_var.get()
         cfg["acilista_otomatik_baslat"] = self.oto_var.get()
         cfg["ev_duraklari"] = [
             {k: d[k] for k in ("durak_id", "ad", "enlem", "boylam", "hatlar") if k in d}
@@ -362,8 +369,10 @@ class Uygulama(ctk.CTk):
                 return "--:--"
             s = max(0, int((hedef - simdi).total_seconds()))
             return f"{s // 60:02d}:{s % 60:02d}"
-        self.sayac_lbl.configure(text=f"Sonraki TomTom sorgusu: {geri_say(d['sonraki_tomtom'])}\n"
-                                      f"Sonraki ESHOT sorgusu: {geri_say(d['sonraki_eshot'])}")
+        metin = f"Sonraki TomTom sorgusu: {geri_say(d['sonraki_tomtom'])}"
+        if self.toplayici.cfg.get("eshot_canli"):
+            metin += f"\nSonraki ESHOT sorgusu: {geri_say(d['sonraki_eshot'])}"
+        self.sayac_lbl.configure(text=metin)
         k, cfg = d["kota"], self.toplayici.cfg
         aylik_limit = f" / {cfg['tomtom_aylik_limit']}" if cfg.get("tomtom_aylik_limit") else ""
         self.kota_lbl.configure(text=f"TomTom: Bugün {k['gunluk']} / {cfg.get('tomtom_gunluk_limit') or '∞'} — "
@@ -391,37 +400,31 @@ class Uygulama(ctk.CTk):
         for rid, kart in self.rota_kartlari.items():
             kart.guncelle(d["rotalar"].get(rid))
 
+        self.hat_panel.yaz(self._otobus_metni(d, cfg, "gidis"))
+        self.durak_panel.yaz(self._otobus_metni(d, cfg, "donus"))
+
+    @staticmethod
+    def _otobus_metni(d: dict, cfg: dict, yon: str) -> str:
         satirlar = []
         for hat in cfg["hatlar"]:
-            h = d["hatlar"].get(hat)
-            if not h:
+            k = d["otobus"].get(f"{hat}_{yon}")
+            if not k:
                 satirlar.append(f"{hat:>4}  —")
                 continue
-            hata = f"  ⚠ {h['hata']}" if h.get("hata") else ""
-            aktif = h.get("aktif", "?")
-            son = h.get("son", "")[11:16] or "--:--"
-            satirlar.append(f"{hat:>4}  {aktif:>2} aktif otobüs  ·  son: {son}{hata}")
-        self.hat_panel.yaz("\n".join(satirlar))
-
-        satirlar = []
-        if not cfg.get("ev_duraklari"):
-            satirlar.append("Ev durağı seçilmedi (Ayarlar → Ev durağı).")
-        for durak in cfg.get("ev_duraklari", []):
-            veri = d["duraklar"].get(int(durak["durak_id"]))
-            satirlar.append(f"{durak['ad']} ({durak['durak_id']})" + (f" · {veri['ts'][11:16]}" if veri else ""))
-            if not veri:
-                continue
-            web = veri.get("web")
-            if web:
-                for b in web[:6]:
-                    sure = "durakta" if b["kalan_sn"] == 0 else f"{round((b['kalan_sn'] or 0) / 60)} dk"
-                    satirlar.append(f"  {b['hat']:>4}  {sure:>8}  {b['mesafe_m']} m  {b['hat_adi'][:28]}")
-            elif veri.get("otobusler"):
-                for b in veri["otobusler"][:6]:
-                    satirlar.append(f"  {b['hat']:>4}  {b['kalan_durak']:>2} durak  {(b.get('hat_adi') or '')[:28]}")
-            else:
-                satirlar.append("  Yaklaşan otobüs yok" + (f" ⚠ {veri['hata']}" if veri.get("hata") else ""))
-        self.durak_panel.yaz("\n".join(satirlar))
+            o = k["otobus"]
+            su_an, normal = round(o["su_an_sn"] / 60), round((o.get("normal_sn") or o["su_an_sn"]) / 60)
+            fark = su_an - normal
+            isaret = f" (+{fark})" if fark > 0 else (f" ({fark})" if fark < 0 else "")
+            satirlar.append(f"{hat:>4}  {su_an:>3} dk{isaret:<6} normalde {normal} dk  ·  {k['ad'][:34]}")
+            ev = k.get("ev_duragi")
+            if ev:
+                if yon == "gidis":
+                    satirlar.append(f"        {ev['ad']} durağından binince {round(ev['sonra_su_an_sn'] / 60)} dk ({ev['sonra_durak']} durak)")
+                else:
+                    satirlar.append(f"        {ev['ad']} durağına kadar {round(ev['kadar_su_an_sn'] / 60)} dk ({ev['kadar_durak']} durak)")
+        son = max((k["ts"] for k in d["otobus"].values()), default="")
+        satirlar.append(f"\nSon güncelleme: {son[11:16] or '--:--'}  ·  TomTom otobüs modu + durak kaybı tahmini")
+        return "\n".join(satirlar)
 
     # ── kapatma / tepsi ────────────────────────────────────────────────────
     def _kapatma_istegi(self):

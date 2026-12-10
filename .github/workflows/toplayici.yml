@@ -2,8 +2,8 @@ name: toplayici
 
 on:
   schedule:
-    # TR 06:00–23:59 (UTC+3). GitHub zamanlanmış işleri birkaç dakika geciktirebilir.
-    - cron: "0,30 3-20 * * *"
+    # TR 06:00–23:59 (UTC+3). Her 10 dk tetiklenir, kuyrukta bekler; biri bitince sıradaki hemen başlar.
+    - cron: "*/10 3-20 * * *"
   workflow_dispatch:
     inputs:
       blok_dk:

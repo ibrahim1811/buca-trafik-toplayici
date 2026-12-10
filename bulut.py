@@ -8,7 +8,7 @@ import time
 from datetime import timedelta
 
 from collector import config as C
-from collector import eshot, tomtom
+from collector import eshot, otobus, tomtom
 from collector.firestore import Yukleyici
 from collector.http import hata_metni
 from collector.scheduler import calisma_saatinde, sonraki_hizali
@@ -95,9 +95,26 @@ def main():
     except Exception as e:
         log.warning(f"Statik veri güncellenemedi: {hata_metni(e)}")
 
-    tomtom_slot = eshot_slot = an.replace(second=0, microsecond=0)
-    hata_sayisi = 0
+    eshot.statik_indir(cfg.get("statik_guncelleme_gun", 7))
+    hazir = otobus.hazirla(cfg)
+    log.info(f"{len(hazir)} hat-yön güzergahı hazır")
 
+    def guvenli(ad, fn, *arg):
+        try:
+            fn(*arg)
+        except Exception as e:
+            log.error(f"Firestore {ad} yazılamadı: {hata_metni(e)}")
+
+    def ilk_slot(aralik_dk):
+        sonraki = sonraki_hizali(an, aralik_dk)
+        return sonraki if (sonraki - an).total_seconds() < 120 else an.replace(second=0, microsecond=0)
+
+    tomtom_slot = ilk_slot(cfg["tomtom_aralik_dk"])
+    otobus_slot = ilk_slot(cfg["otobus_aralik_dk"])
+    eshot_slot = an.replace(second=0, microsecond=0)
+    eshot_acik = cfg.get("eshot_canli", False)
+    if not eshot_acik:
+        eshot_slot = bitis
     while True:
         an = C.simdi(cfg)
         if an >= bitis:
@@ -109,24 +126,28 @@ def main():
             ts = C.iso(tomtom_slot)
             kayitlar = tomtom_turu(cfg, sayac, ts)
             for k in kayitlar:
-                yukleyici.tomtom_yaz(k)
-            yukleyici.ozet_guncelle(ts[:10], kayitlar, [])
-            log.info("TomTom: " + ", ".join(f"{k['rota']} {round(k['su_an_sn'] / 60)} dk" if "su_an_sn" in k else f"{k['rota']} HATA" for k in kayitlar))
+                guvenli("tomtom", yukleyici.tomtom_yaz, k)
+            guvenli("özet", yukleyici.ozet_guncelle, ts[:10], kayitlar, [])
+            log.info("Araç: " + ", ".join(f"{k['rota']} {round(k['su_an_sn'] / 60)} dk" if "su_an_sn" in k else f"{k['rota']} HATA" for k in kayitlar))
             tomtom_slot = sonraki_hizali(an, cfg["tomtom_aralik_dk"])
-        if an >= eshot_slot:
+        if an >= otobus_slot:
+            kayitlar = otobus.tur(cfg, sayac, hazir, otobus_slot)
+            for k in kayitlar:
+                guvenli("hat", yukleyici.hat_yaz, k)
+            guvenli("özet", yukleyici.ozet_guncelle, C.iso(otobus_slot)[:10], [], [], kayitlar)
+            log.info("Otobüs: " + ", ".join(f"{k['id']} {round(k['otobus']['su_an_sn'] / 60)} dk" if "otobus" in k else f"{k['id']} HATA" for k in kayitlar))
+            otobus_slot = sonraki_hizali(an, cfg["otobus_aralik_dk"])
+        if eshot_acik and an >= eshot_slot:
             ts = C.iso(eshot_slot)
             konumlar, duraklar, kayitlar = eshot_turu(cfg, ts)
-            yukleyici.eshot_yaz(ts, konumlar, duraklar)
-            yukleyici.ozet_guncelle(ts[:10], [], kayitlar)
-            hatali = sum("hata" in k for k in kayitlar)
-            hata_sayisi += hatali
-            log.info(f"ESHOT {ts[11:16]}: " + ", ".join(f"{h}={len(v.get('otobusler', []))}" for h, v in konumlar.items()) + (f" ({hatali} hata)" if hatali else ""))
+            guvenli("eshot", yukleyici.eshot_yaz, ts, konumlar, duraklar)
+            guvenli("özet", yukleyici.ozet_guncelle, ts[:10], [], kayitlar)
             eshot_slot = sonraki_hizali(an, cfg["eshot_aralik_dk"])
-        bekle = (min(tomtom_slot, eshot_slot, bitis) - C.simdi(cfg)).total_seconds()
+        bekle = (min(tomtom_slot, otobus_slot, eshot_slot, bitis) - C.simdi(cfg)).total_seconds()
         if bekle > 0:
             time.sleep(bekle)
 
-    log.info(f"Bitti. Toplam ESHOT hatası: {hata_sayisi}. TomTom bugün: {sayac.durum()['gunluk']}")
+    log.info(f"Bitti. TomTom bu çalışmada: {sayac.durum()['gunluk']} istek")
     return 0
 
 

@@ -66,10 +66,11 @@ def bos_ozet(gun: str, cfg: dict) -> dict:
         "esikler": cfg["esikler"],
         "rotalar": {},
         "hatlar": {},
+        "hat_sureleri": {},
     }
 
 
-def ozete_ekle(ozet: dict, tomtom_kayitlari, konum_kayitlari, cfg: dict) -> dict:
+def ozete_ekle(ozet: dict, tomtom_kayitlari, konum_kayitlari, cfg: dict, hat_kayitlari=()) -> dict:
     """Yerel export ve Firestore aynı hesabı kullanır; aynı slot ikinci kez eklenirse üzerine yazılır."""
     esikler = cfg["esikler"]
     ozet["esikler"] = esikler
@@ -109,11 +110,39 @@ def ozete_ekle(ozet: dict, tomtom_kayitlari, konum_kayitlari, cfg: dict) -> dict
         h["gozlem_sayisi"] += len(k.get("otobusler", []))
     for h in ozet["hatlar"].values():
         h["ortalama_aktif_otobus"] = round(h["gozlem_sayisi"] / h["basarili_sorgu"], 2) if h["basarili_sorgu"] else 0
+    hs = ozet.setdefault("hat_sureleri", {})
+    for k in hat_kayitlari:
+        if "hata" in k or "otobus" not in k:
+            continue
+        h = hs.setdefault(k["id"], {"hat": k["hat"], "yon": k["yon"], "ad": k["ad"], "slotlar": []})
+        h.update(mesafe_m=k.get("mesafe_m"), durak_sayisi=k.get("durak_sayisi"))
+        ev = k.get("ev_duragi")
+        if ev:
+            h["ev_duragi"] = {"durak_id": ev["durak_id"], "ad": ev["ad"], "yuruyus_m": ev["yuruyus_m"]}
+        slot = {
+            "saat": k["ts"][11:16],
+            "otobus_dk": hesap.dakika(k["otobus"].get("su_an_sn")),
+            "otobus_normal_dk": hesap.dakika(k["otobus"].get("normal_sn")),
+            "otobus_trafiksiz_dk": hesap.dakika(k["otobus"].get("trafiksiz_sn")),
+            "yol_dk": hesap.dakika(k["yol"].get("su_an_sn")),
+            "oran": k.get("oran"),
+            "seviye": hesap.seviye(k.get("oran"), esikler),
+            "ev_kadar_dk": hesap.dakika(ev["kadar_su_an_sn"]) if ev else None,
+            "ev_sonra_dk": hesap.dakika(ev["sonra_su_an_sn"]) if ev else None,
+        }
+        h["slotlar"] = [x for x in h["slotlar"] if x["saat"] != slot["saat"]] + [slot]
+    for h in hs.values():
+        s = h["slotlar"]
+        s.sort(key=lambda x: x["saat"])
+        en_yogun = max(s, key=lambda x: x["otobus_dk"])
+        en_akici = min(s, key=lambda x: x["otobus_dk"])
+        h["en_yogun"] = {"saat": en_yogun["saat"], "otobus_dk": en_yogun["otobus_dk"]}
+        h["en_akici"] = {"saat": en_akici["saat"], "otobus_dk": en_akici["otobus_dk"]}
     return ozet
 
 
 def gunluk_ozet(gun: str, cfg: dict) -> dict:
-    return ozete_ekle(bos_ozet(gun, cfg), _oku(gun, "tomtom.jsonl"), _oku(gun, "eshot_konum.jsonl"), cfg)
+    return ozete_ekle(bos_ozet(gun, cfg), _oku(gun, "tomtom.jsonl"), _oku(gun, "eshot_konum.jsonl"), cfg, _oku(gun, "tomtom_hat.jsonl"))
 
 
 def disa_aktar(gun: str | None, cfg: dict) -> Path:
