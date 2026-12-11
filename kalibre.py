@@ -31,7 +31,11 @@ def main():
     for hy in hazir:
         kv = orn.get(hy["id"])
         if not kv:
-            log.info(f"{hy['id']}: ölçüm yok")
+            otobus_sayi, hareketli = kalibrasyon.hareket_ozeti(hy["hat"], konum)
+            neden = ("konum kaydı yok" if not otobus_sayi else
+                     f"{otobus_sayi} otobüsün hiçbiri hareket etmiyor (garajda ya da donmuş konum)" if not hareketli else
+                     f"{hareketli}/{otobus_sayi} otobüs hareketli ama güzergaha oturan sefer yok")
+            log.info(f"{hy['id']}: ölçüm yok — {neden}; ortak çarpan kullanılacak")
             continue
         adet = sum(len(v) for b in kv.values() for v in b.values())
         doc = kalibrasyon.guncelle(mevcut.get(hy["id"]), hy, kv)

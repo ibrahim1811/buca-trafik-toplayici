@@ -154,6 +154,31 @@ def _birlestir(kv: dict, bolum: str, oranlar: list[float]):
     kv[bolum] = {"f": round(f, 3), "n": eski["n"] + len(oranlar)}
 
 
+def ortak_tamamla(kalibrasyonlar: dict, hy_idleri: list[str], maks_bolum: int = 30) -> tuple[dict, list[str]]:
+    toplam: dict = defaultdict(lambda: [0.0, 0])
+    for doc in kalibrasyonlar.values():
+        for kv, bolumler in (doc or {}).get("kovalar", {}).items():
+            for v in bolumler.values():
+                if v.get("n", 0) >= MIN_ORNEK:
+                    toplam[kv][0] += v["f"] * v["n"]
+                    toplam[kv][1] += v["n"]
+    eksik = [h for h in hy_idleri if not kalibrasyonlar.get(h)]
+    if not toplam or not eksik:
+        return kalibrasyonlar, []
+    ortak = {"ortak": True, "kovalar": {kv: {str(b): {"f": round(f / n, 3), "n": n} for b in range(maks_bolum)}
+                                        for kv, (f, n) in toplam.items() if n}}
+    return {**kalibrasyonlar, **{h: ortak for h in eksik}}, eksik
+
+
+def hareket_ozeti(hat: str, konum_kayitlari: list[dict]) -> tuple[int, int]:
+    izler: dict = defaultdict(set)
+    for k in konum_kayitlari:
+        if k.get("hat") == hat:
+            for b in k.get("otobusler", []):
+                izler[b["otobus_id"]].add((round(b["enlem"], 4), round(b["boylam"], 4)))
+    return len(izler), sum(1 for v in izler.values() if len(v) > 3)
+
+
 def carpan(doc: dict | None, bolum: int, an: datetime) -> tuple[float, int]:
     if not doc:
         return 1.0, 0

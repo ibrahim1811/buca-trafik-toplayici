@@ -127,9 +127,10 @@ def main() -> int:
     if cfg.get("pano_yaz", True):
         try:
             from collector.firestore import Yukleyici
-            from collector.pano import KOL, otobus_belgesi
+            from collector.pano import KOL, DonmusSuzgec, otobus_belgesi
             y = Yukleyici(cfg)
-            tur_fn = lambda tur: y.belge_yaz(KOL, "otobus", otobus_belgesi(tur, C.iso(C.simdi(cfg))))
+            suzgec = DonmusSuzgec()
+            tur_fn = lambda tur: y.belge_yaz(KOL, "otobus", otobus_belgesi(tur, C.iso(C.simdi(cfg)), suzgec))
         except Exception as e:
             log.warning(f"Firestore bağlanamadı, pano otobüsleri yazılmayacak: {hata_metni(e)}")
     turlar = topla(hatlar, bitis.timestamp(), tur_fn=tur_fn)

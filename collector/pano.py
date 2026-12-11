@@ -142,5 +142,24 @@ def hat_noktalari(kayitlar: list[dict]) -> tuple[dict[str, dict], dict[str, str]
     return sonuc, adlar
 
 
-def otobus_belgesi(tur: dict, ts: str) -> dict:
-    return {"ts": ts, "otobusler": [{"h": hat, "e": o[1], "b": o[2]} for hat, h in tur.get("hatlar", {}).items() for o in h["o"]]}
+class DonmusSuzgec:
+    def __init__(self, esik_sn: int = 15 * 60):
+        self.esik = esik_sn
+        self.gorulen: dict = {}
+
+    def hareketli_mi(self, otobus_id, enlem: float, boylam: float, t: float) -> bool:
+        konum = (round(enlem, 4), round(boylam, 4))
+        eski = self.gorulen.get(otobus_id)
+        if not eski or eski[0] != konum:
+            self.gorulen[otobus_id] = (konum, t)
+            return True
+        return t - eski[1] < self.esik
+
+
+def otobus_belgesi(tur: dict, ts: str, suzgec: DonmusSuzgec | None = None) -> dict:
+    sonuc = []
+    for hat, h in tur.get("hatlar", {}).items():
+        for o in h["o"]:
+            if suzgec is None or suzgec.hareketli_mi(o[0], o[1], o[2], h["t"]):
+                sonuc.append({"h": hat, "e": o[1], "b": o[2]})
+    return {"ts": ts, "otobusler": sonuc}

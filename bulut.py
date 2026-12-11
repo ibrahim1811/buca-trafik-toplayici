@@ -9,7 +9,7 @@ import time
 from datetime import timedelta
 
 from collector import config as C
-from collector import eshot, karo, otobus, pano, tomtom, yerler, yol
+from collector import eshot, kalibrasyon, karo, otobus, pano, tomtom, yerler, yol
 from collector.firestore import FirestoreSayacDeposu, Yukleyici
 from collector.http import LimitHatasi, hata_metni
 from collector.zamanlama import calisma_saatinde, sonraki_hizali
@@ -120,7 +120,9 @@ def main():
     except Exception as e:
         kalibrasyonlar = {}
         log.warning(f"Kalibrasyon okunamadı, çarpan 1.0: {hata_metni(e)}")
-    log.info(f"{len(hazir)} hat-yön güzergahı hazır, {len(kalibrasyonlar)} kalibrasyon yüklendi")
+    kalibrasyonlar, ortaklar = kalibrasyon.ortak_tamamla(kalibrasyonlar, [hy["id"] for hy in hazir])
+    log.info(f"{len(hazir)} hat-yön güzergahı hazır, {len(kalibrasyonlar) - len(ortaklar)} kalibrasyon yüklendi"
+             + (f", ortak çarpan: {', '.join(ortaklar)}" if ortaklar else ""))
 
     def guvenli(ad, fn, *arg):
         try:

@@ -80,3 +80,13 @@ def test_pano_tur_belge_yazar(tmp_path, monkeypatch):
     assert np.frombuffer(zlib.decompress(t["hiz"]), dtype=np.uint8)[0] == 30
     assert y.belge_oku(pano.KOL, "durum")["turlar"]["0815"]["tarih"] == "2026-12-12"
     assert y.belge_oku(pano.KOL, "serbest")["kaynak"] == "OSM hız sınırı tahmini"
+
+
+def test_donmus_otobus_15_dk_sonra_elenir():
+    s = pano.DonmusSuzgec(esik_sn=900)
+    assert s.hareketli_mi(1, 38.4, 27.1, 0)
+    assert s.hareketli_mi(1, 38.4, 27.1, 600)
+    assert not s.hareketli_mi(1, 38.4, 27.1, 1000)
+    assert s.hareketli_mi(1, 38.41, 27.1, 1100)
+    tur = {"hatlar": {"285": {"t": 1500, "o": [[1, 38.41, 27.1, 0], [2, 38.3, 27.0, 1]]}}}
+    assert [o["h"] for o in pano.otobus_belgesi(tur, "x", s)["otobusler"]] == ["285", "285"]
