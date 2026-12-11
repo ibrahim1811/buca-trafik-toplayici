@@ -47,9 +47,13 @@ def araba_kayitlari(rota: dict, ts: str, alternatifler: list[dict], esikler: dic
     from .tomtom import rota_kaydi
     bilinen = yollar.setdefault(rota["id"], {})
     kayitlar = []
+    kullanilan = set()
     for i, alt in enumerate(alternatifler):
         h = hucreler(alt["noktalar"])
-        yid = eslestir(h, bilinen)
+        yid = eslestir(h, {k: v for k, v in bilinen.items() if k not in kullanilan})
+        if yid in kullanilan:
+            yid = hashlib.sha1(f"{yid}|{i}".encode()).hexdigest()[:10]
+        kullanilan.add(yid)
         bilinen.setdefault(yid, sorted(h))
         k = rota_kaydi(rota["id"], ts, alt["ozet"], esikler)
         k.update({"hedef": rota["hedef"], "yon": rota["yon"], "alternatif": i, "yol_id": yid,

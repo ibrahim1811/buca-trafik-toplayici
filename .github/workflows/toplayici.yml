@@ -45,7 +45,7 @@ jobs:
         run: |
           if [ "$BASARISIZ" = "true" ]; then sleep 600; fi
           gh workflow run toplayici.yml --repo "${{ github.repository }}" --ref main
-          if [ "$(TZ=Europe/Istanbul date +%H)" = "00" ]; then
+          if [ "$(TZ=Europe/Istanbul date +%H)" = "00" ] && [ "$(TZ=Europe/Istanbul date +%-M)" -lt 45 ]; then
             gh workflow run kalibre.yml --repo "${{ github.repository }}" --ref main
             gh workflow run oneri.yml --repo "${{ github.repository }}" --ref main
           fi

@@ -15,6 +15,13 @@ class SahteY:
     def __init__(self, cfg):
         self.db = None
         self.yazilan = {}
+        self.meta = {}
+
+    def meta_oku(self):
+        return dict(self.meta)
+
+    def meta_yaz(self, d):
+        self.meta.update(d)
 
     def gun_tomtom_oku(self, tarih):
         return [{"ts": f"{tarih}T08:00:00+03:00", "rota": "sirinyer_git", "yol_id": "y1", "etiket": "X", "mesafe_m": 7000, "su_an_sn": 900}]
@@ -78,3 +85,24 @@ def test_uctan_uca(monkeypatch):
     assert k["araba"][0]["kaynak"] == "profil" and k["araba"][0]["sure_sn"] == 1000
     assert k["otobus"] and k["otobus"][0]["bacaklar"][0]["hat"] == "875"
     assert o["evka1_pazar_git_1"]["kovalar"]["08:00"]["araba"] == []
+
+
+def test_ikinci_calisma_tekrar_eklemez(monkeypatch):
+    y = SahteY(None)
+    y.meta = {}
+    y.meta_oku = lambda: dict(y.meta)
+    y.meta_yaz = lambda d: y.meta.update(d)
+    cfg = {"yerler": YERLER, "konumlar": {"ev": {"enlem": 38.3969, "boylam": 27.2003}}, "saat_dilimi": "Europe/Istanbul",
+           "esikler": {"orta": 1.15, "yogun": 1.4, "cok_yogun": 1.8}, "hatlar": ["875"], "statik_guncelleme_gun": 7}
+    profil_cagri = []
+    monkeypatch.setattr(oneri_gece, "ayarlar", lambda: cfg)
+    monkeypatch.setattr(oneri_gece, "Yukleyici", lambda c: y)
+    monkeypatch.setattr(oneri_gece, "FirestoreSayacDeposu", lambda db: None)
+    monkeypatch.setattr(oneri_gece.eshot, "statik_indir", lambda *a, **k: None)
+    monkeypatch.setattr(otobus, "hazirla", lambda c: HAZIR)
+    monkeypatch.setattr(profil, "topla", lambda *a, **k: profil_cagri.append(1) or ({}, {}))
+    monkeypatch.setattr(sys, "argv", ["oneri_gece.py", "--tarih", "2026-12-13"])
+    oneri_gece.main()
+    oneri_gece.main()
+    assert y.yazilan["kova"]["araba_sirinyer_git_y1"]["degerler"]["7"]["08:00"] == [900]
+    assert len(profil_cagri) == 1

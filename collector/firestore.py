@@ -52,6 +52,13 @@ class Yukleyici:
     def profil_oku_hepsi(self) -> dict[str, dict]:
         return {d.id: d.to_dict() for d in self.db.collection("trafik_profil").stream()}
 
+    def meta_oku(self) -> dict:
+        d = self.db.collection("trafik_meta").document("oneri").get()
+        return d.to_dict() if d.exists else {}
+
+    def meta_yaz(self, alanlar: dict):
+        self.db.collection("trafik_meta").document("oneri").set(alanlar, merge=True)
+
     def oneri_yaz(self, anahtar: str, doc: dict):
         self.db.collection("trafik_oneri").document(anahtar).set(doc)
 

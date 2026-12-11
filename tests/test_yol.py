@@ -56,3 +56,13 @@ def test_tomtom_turu_alternatifli(monkeypatch):
     assert k[0]["yol_id"] != k[1]["yol_id"]
     assert k[0]["etiket"] == "X Cd"
     assert set(yollar["sirinyer_git"]) == {k[0]["yol_id"], k[1]["yol_id"]}
+
+
+def test_ayni_yanit_farkli_kimlik():
+    rota = {"id": "r", "hedef": "h", "yon": "git"}
+    kaymis = [[p[0] + 0.0003, p[1]] for p in A]
+    alt = [{"ozet": {"travelTimeInSeconds": 900}, "noktalar": A, "talimatlar": []},
+           {"ozet": {"travelTimeInSeconds": 950}, "noktalar": kaymis, "talimatlar": []}]
+    yollar = {}
+    k = yol.araba_kayitlari(rota, "ts", alt, {}, yollar)
+    assert k[0]["yol_id"] != k[1]["yol_id"]

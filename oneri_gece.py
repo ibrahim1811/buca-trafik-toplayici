@@ -113,14 +113,23 @@ def main() -> int:
     y = Yukleyici(cfg)
     eshot.statik_indir(cfg.get("statik_guncelleme_gun", 7))
     hazir = otobus.hazirla(cfg)
-    kovalar = kovalari_guncelle(y, tarih)
-    try:
-        araliklar = araliklari_guncelle(y, tarih, hazir)
-    except Exception as e:
-        araliklar = y.araliklari_oku()
-        log.warning(f"Sefer aralığı güncellenemedi: {hata_metni(e)}")
-    if not args.profil_yok:
-        profili_topla(y, cfg, hazir, date.fromisoformat(tarih) + timedelta(days=1))
+    meta = y.meta_oku()
+    islenen = meta.get("islenen_tarihler") or []
+    if tarih in islenen:
+        log.info(f"{tarih} daha önce işlendi, kova/aralık eklenmiyor")
+        kovalar, araliklar = y.kovalari_oku(), y.araliklari_oku()
+    else:
+        kovalar = kovalari_guncelle(y, tarih)
+        try:
+            araliklar = araliklari_guncelle(y, tarih, hazir)
+        except Exception as e:
+            araliklar = y.araliklari_oku()
+            log.warning(f"Sefer aralığı güncellenemedi: {hata_metni(e)}")
+        y.meta_yaz({"islenen_tarihler": (islenen + [tarih])[-60:]})
+    bugun = (date.fromisoformat(tarih) + timedelta(days=1)).isoformat()
+    if not args.profil_yok and meta.get("profil_tarihi") != bugun:
+        profili_topla(y, cfg, hazir, date.fromisoformat(bugun))
+        y.meta_yaz({"profil_tarihi": bugun})
     adet = onerileri_uret(y, cfg, hazir, kovalar, araliklar, C.iso(simdi))
     log.info(f"{adet} öneri belgesi yazıldı")
     return 0
