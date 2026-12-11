@@ -242,7 +242,7 @@ def kayit(hy: dict, an: datetime, ozet: dict, progress: list, esikler: dict, kal
         "ev_duragi": ev_duragi,
         "duraklar": [
             {
-                "id": d["durak_id"], "ad": d["ad"], "m": d["konum_m"],
+                "id": d["durak_id"], "ad": d["ad"], "m": d["konum_m"], "enlem": d.get("enlem"), "boylam": d.get("boylam"),
                 "su_an": round(_sure(hy, parcalar, 0, d["konum_m"], 1.0, kayip, True)),
                 "normal": round(_sure(hy, parcalar, 0, d["konum_m"], olcekler["normal_sn"], kayip, True)),
                 "trafiksiz": round(_sure(hy, parcalar, 0, d["konum_m"], olcekler["trafiksiz_sn"], kayip, True)),
@@ -260,20 +260,26 @@ def _katla(metin: str) -> str:
     return " ".join(str(metin).translate(_KATLA).lower().split())
 
 
-def _eslesir(durak: dict, aranan) -> bool:
+def _eslesir(durak: dict, aranan, tam: bool = False) -> bool:
     if isinstance(aranan, int) or str(aranan).isdigit():
         return int(aranan) == int(durak["id"])
-    return _katla(aranan) in _katla(durak["ad"])
+    return _katla(aranan) == _katla(durak["ad"]) if tam else _katla(aranan) in _katla(durak["ad"])
+
+
+def eslestirici(kayitlar: list[dict], aranan):
+    tam = any(_eslesir(d, aranan, True) for k in kayitlar for d in k.get("duraklar") or [])
+    return lambda d: _eslesir(d, aranan, tam)
 
 
 def durak_arasi(kayit: dict, binis, inis) -> dict | None:
     duraklar = kayit.get("duraklar") or []
+    bin_mi, in_mi = eslestirici([kayit], binis), eslestirici([kayit], inis)
     en_iyi = None
     for i, b in enumerate(duraklar):
-        if not _eslesir(b, binis):
+        if not bin_mi(b):
             continue
         for j in range(i + 1, len(duraklar)):
-            if _eslesir(duraklar[j], inis):
+            if in_mi(duraklar[j]):
                 if en_iyi is None or j - i < en_iyi[1] - en_iyi[0]:
                     en_iyi = (i, j)
                 break

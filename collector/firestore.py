@@ -39,6 +39,9 @@ class Yukleyici:
         if "duraklar" in kayit:
             self.db.collection("trafik_son").document(kayit["id"]).set(kayit)
 
+    def son_hepsi_oku(self) -> list[dict]:
+        return [d.to_dict() for d in self.db.collection("trafik_son").stream()]
+
     def son_hat_oku(self, hat: str) -> list[dict]:
         kol = self.db.collection("trafik_son")
         return [d.to_dict() for d in (kol.document(f"{hat}_{y}").get() for y in ("gidis", "donus")) if d.exists]

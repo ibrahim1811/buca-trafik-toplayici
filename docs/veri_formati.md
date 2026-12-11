@@ -69,7 +69,10 @@ durma_olasiligi: 07:00–09:30 ve 17:00–19:30 → 0,85 · 06:00–21:00 arası
 - **Ev durağı:** `ev_duraklari` listesindeki bir durak güzergahtaysa o kullanılır, değilse eve en yakın durak (en fazla 800 m) seçilir. TomTom'un rota ilerleme bilgisiyle (`progress`) durağa kadar ve duraktan sonraki süre ayrılır.
 
 ### Durak süreleri (`duraklar`)
-Her `hat_sure` kaydında hattın durakları sırayla: `{id, ad, m, su_an, normal, trafiksiz}`. `m` hat başından metre, süreler hat başından o durağa birikimli saniye (kalibrasyon ve durak kaybı dahil). İki durak arası süre = `inis.su_an − binis.su_an`; `otobus.durak_arasi(kayit, binis, inis)` ve `python sure.py <hat> <binis> <inis>` bunu hesaplar.
+Her `hat_sure` kaydında hattın durakları sırayla: `{id, ad, m, enlem, boylam, su_an, normal, trafiksiz}`. `m` hat başından metre, süreler hat başından o durağa birikimli saniye (kalibrasyon ve durak kaybı dahil). İki durak arası süre = `inis.su_an − binis.su_an`; `otobus.durak_arasi(kayit, binis, inis)` ve `python sure.py <hat> <binis> <inis>` bunu hesaplar.
+
+### Aktarma
+`collector/aktarma.py` → `secenekler(kayitlar, binis, inis)`: `trafik_son` kayıtlarından doğrudan ve tek aktarmalı yollar. Aktarma = iki farklı hattın en fazla 250 m arayla iki durağı; süre = 1. bacak + yürüme (1,2 m/sn) + bekleme + 2. bacak. Bekleme varsayılan 600 sn; `canli_uygula` ESHOT `duragayaklasanotobusler` ile varıştan sonraki ilk otobüse göre hesaplar. Ad eşleşmesinde tam ad varsa o, yoksa içeren duraklar alınır. CLI: `python aktarma.py <binis> <inis> [--canli] [--yurume 250]`.
 
 ### Kalibrasyon (ESHOT ile otomatik)
 

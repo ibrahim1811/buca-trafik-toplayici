@@ -26,8 +26,9 @@ def main() -> int:
         if not ilk:
             continue
         bas = next(i for i, d in enumerate(k["duraklar"]) if d["id"] == ilk["binis"]["id"])
+        in_mi = otobus.eslestirici([k], a.inis)
         for d in k["duraklar"][bas + 1:]:
-            if otobus._eslesir(d, a.inis):
+            if in_mi(d):
                 sonuclar.append(otobus.durak_arasi(k, ilk["binis"]["id"], d["id"]))
     if not sonuclar:
         for k in kayitlar:

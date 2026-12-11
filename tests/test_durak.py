@@ -15,7 +15,7 @@ def hy():
         "uzunluk_m": 3000, "bolum_sinirlari": [],
         "duraklar": [
             {"durak_id": 1, "ad": "Evka 1", "konum_m": 0},
-            {"durak_id": 2, "ad": "Kolej", "konum_m": 1000},
+            {"durak_id": 2, "ad": "Kolej", "konum_m": 1000, "enlem": 38.398, "boylam": 27.2},
             {"durak_id": 3, "ad": "Buca Belediye", "konum_m": 2000},
             {"durak_id": 4, "ad": "Şirinyer Aktarma", "konum_m": 3000},
         ],
@@ -40,6 +40,7 @@ def test_kayitta_her_durak_birikimli():
     assert d[0]["su_an"] < d[1]["su_an"] < d[2]["su_an"] < d[3]["su_an"]
     assert d[3]["su_an"] == pytest.approx(k["otobus"]["su_an_sn"], abs=60)
     assert {"m", "ad", "normal", "trafiksiz"} <= set(d[1])
+    assert d[1]["enlem"] == 38.398 and d[0]["enlem"] is None
 
 
 def test_durak_arasi_isimle():
@@ -64,3 +65,11 @@ def test_durak_arasi_ters_yon_none():
 def test_durak_arasi_bilinmeyen_none():
     k = otobus.kayit(hy(), AN, ozet(), progress(), ESIK)
     assert otobus.durak_arasi(k, "kolej", "yok böyle") is None
+
+
+def test_durak_arasi_tam_ad_oncelikli():
+    h = hy()
+    h["duraklar"][2]["ad"] = "Şirinyer PTT"
+    h["duraklar"][3]["ad"] = "Şirinyer"
+    k = otobus.kayit(h, AN, ozet(), progress(), ESIK)
+    assert otobus.durak_arasi(k, "kolej", "şirinyer")["inis"]["id"] == 4
