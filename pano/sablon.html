@@ -14,7 +14,25 @@ h1{font-size:clamp(24px,3.4vw,36px);line-height:1.05;margin:0;font-weight:700}
 .durum{color:var(--mut);font-size:14px}
 .durum.canli::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
 .alt{color:var(--mut);margin:0;flex-basis:100%;font-size:15px}
-.harita-alan{position:relative;height:min(78vh,820px);min-height:440px;border-block:1px solid var(--line)}
+.duzen{display:grid;grid-template-columns:minmax(0,1fr);border-block:1px solid var(--line)}
+@media(min-width:1000px){.duzen{grid-template-columns:minmax(0,1fr) 380px}.yan{border-left:1px solid var(--line);height:min(80vh,860px);overflow:auto}}
+.harita-alan{position:relative;height:min(80vh,860px);min-height:440px}
+.yan{padding:14px 16px;display:grid;gap:14px;align-content:start;background:var(--bg)}
+.simdi{background:var(--panel);border-radius:14px;padding:14px 16px}
+.simdi .etiket{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--mut)}
+.simdi .saat-b{font-size:34px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.simdi .taze{font-size:13px;color:var(--mut)}
+.simdi .taze.eski{color:var(--warn)}
+.simdi p{margin:8px 0 0;font-size:15px}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.mini div{background:var(--bg);border-radius:10px;padding:8px 10px}
+.mini b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.mini span{font-size:12px;color:var(--mut)}
+.liste{list-style:none;margin:0;padding:0}
+.liste li{display:flex;justify-content:space-between;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.liste li span:last-child{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.yan h2{font-size:16px}
+.ipucu-h{position:absolute;z-index:550;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:13px;box-shadow:0 4px 14px rgb(0 0 0/.18);white-space:nowrap}
 #harita{position:absolute;inset:0}
 .leaflet-container{font:inherit;background:var(--land)}
 .panel{position:absolute;z-index:500;background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px rgb(0 0 0/.14);padding:10px 12px}
@@ -71,6 +89,7 @@ details{color:var(--mut);font-size:14px}
   <span class="durum" id="durum">Bağlanıyor…</span>
   <p class="alt" id="cumle">Firebase'den canlı veri alınıyor.</p>
 </header>
+<div class="duzen">
 <div class="harita-alan">
   <div id="harita"></div>
   <div class="panel ust">
@@ -93,6 +112,32 @@ details{color:var(--mut);font-size:14px}
     <b id="saat">--:--</b>
   </div>
   <div class="ortu" id="ortu">Harita hazırlanıyor…</div>
+  <div class="ipucu-h" id="ipucu-h" hidden></div>
+</div>
+<aside class="yan" aria-label="Şu anki durum">
+  <div class="simdi">
+    <div class="etiket">ŞU AN GÖSTERİLEN</div>
+    <div class="saat-b" id="y-saat">--:--</div>
+    <div class="taze" id="y-taze">Bağlanıyor…</div>
+    <p id="y-cumle">—</p>
+    <div class="mini">
+      <div><b id="y-akis">—</b><span>Şehir akışı</span></div>
+      <div><b id="y-yogun">—</b><span>Sıkışık yol</span></div>
+    </div>
+  </div>
+  <div>
+    <h2>Şu an en yavaş yollar</h2>
+    <ul class="liste" id="y-yollar"></ul>
+  </div>
+  <div>
+    <h2>Rotaların şu an</h2>
+    <ul class="liste" id="y-rotalar"></ul>
+  </div>
+  <div>
+    <h2>Otobüs hatların şu an</h2>
+    <ul class="liste" id="y-hatlar"></ul>
+  </div>
+</aside>
 </div>
 <main>
   <div class="kpi">
@@ -288,6 +333,21 @@ map.on('click', async (e) => {
   const seri = yuklu.map((t) => { const v = D.tdoc.get(t.id).hiz[k]; return v >= 254 ? null : v; });
   const pop = L.popup({maxWidth: 300}).setLatLng(e.latlng).setContent(`<div><b style="font-size:16px">${esc(ad)}</b><div class="k">${SINIF_AD[D.sinif[k]] || ''} · ${Math.round(D.uz[k])} m</div><div style="margin-top:6px;font-weight:600;color:${R[kova(o)]}">${esc(D.turlar[tur]?.saat || '')}: ${durum}</div><div class="k">Serbest akış: ${sb ? sb + ' km/sa' : 'bilinmiyor'}</div>${seri.filter((x) => x !== null).length > 1 ? `<div class="k" style="margin-top:6px">Yüklü saatlerde hız (km/sa)</div>${cizgi(seri, null, 260, 60)}<div class="k" style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(yuklu[0].saat)}</span><span>${esc(yuklu[yuklu.length - 1].saat)}</span></div>` : '<div class="k" style="margin-top:6px">Gün içi grafik için "Oynat"a bas, saatler yüklensin.</div>'}</div>`).openOn(map);
 });
+let hoverBekle = false;
+map.on('mousemove', (e) => {
+  if (!D.u || hoverBekle || matchMedia('(hover: none)').matches) return;
+  hoverBekle = true;
+  requestAnimationFrame(() => {
+    hoverBekle = false;
+    const ip = $('ipucu-h'), k = enYakin(e.latlng);
+    if (k < 0) { ip.hidden = true; return; }
+    const ad = D.ad[k] >= 0 ? D.adlar[D.ad[k]] : 'Adsız yol', h = hizlar()?.[k], o = oran(h, D.serbest?.[k]);
+    ip.textContent = `${ad} · ${h === 254 ? 'kapalı' : h === undefined || h === 255 ? 'ölçüm yok' : h + ' km/sa, ' + yuzde(o * 100)}`;
+    ip.style.color = o === null ? '' : R[kova(o)];
+    ip.hidden = false; ip.style.left = Math.min(e.containerPoint.x + 14, map.getSize().x - 260) + 'px'; ip.style.top = (e.containerPoint.y + 14) + 'px';
+  });
+});
+map.on('mouseout', () => { $('ipucu-h').hidden = true; });
 map.on('popupclose', () => { D.secili = undefined; katman.ciz(); });
 
 function adaGit(ai) {
@@ -328,11 +388,52 @@ function ozetCiz() {
     const hal = d.akis >= 85 ? 'büyük ölçüde akıcı' : d.akis >= 70 ? 'yer yer yavaş' : 'genel olarak sıkışık';
     $('cumle').textContent = `${t.gun} ${t.saat}: şehir ${hal}, yollar serbest akışın ${yuzde(d.akis)}'inde.${il[0] ? ` En yavaş ilçe ${il[0].ilce} (${yuzde(il[0].akis)}).` : ''}`;
   }
-  yollarCiz(); sehirCiz();
+  yollarCiz(); sehirCiz(); yanCiz();
+}
+
+function tazelik() {
+  const t = D.turlar[tur]; if (!t) return;
+  const dk = Math.round((Date.now() - t.zaman) / 60000), el = $('y-taze');
+  const sure = dk < 60 ? `${dk} dk önce` : dk < 1440 ? `${Math.floor(dk / 60)} sa ${dk % 60} dk önce` : `${Math.floor(dk / 1440)} gün önce`;
+  const son = tur === D.turlar.length - 1;
+  const saatN = new Date().getHours();
+  let not = son ? `En son ölçüm · ${sure}` : `Geçmiş bir saat seçili · ${sure}`;
+  if (son && dk > 40) not += saatN < 6 ? ' · gece 00–06 arası toplama yapılmıyor, 06:00\'da başlar' : ' · yeni tur gecikti';
+  el.textContent = not; el.className = 'taze' + (son && dk > 40 ? ' eski' : '');
+}
+
+function yanCiz() {
+  const t = D.turlar[tur], d = D.tdoc.get(t?.id);
+  $('y-saat').textContent = t ? `${t.saat}` : '--:--';
+  tazelik();
+  $('y-akis').textContent = yuzde(d?.akis); $('y-yogun').textContent = d?.yogun_pay == null ? '—' : '%' + d.yogun_pay.toFixed(1);
+  $('y-cumle').textContent = $('cumle').textContent;
+  const ul = $('y-yollar'); ul.replaceChildren();
+  for (const r of (D.enYavas || []).slice(0, 8)) {
+    const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
+    a.textContent = D.adlar[r.a]; b.textContent = `${Math.round(r.h)} km/sa · ${yuzde(r.o * 100)}`; b.style.color = R[kova(r.o)];
+    li.append(a, b); li.onclick = () => adaGit(r.a); ul.appendChild(li);
+  }
+  if (!ul.children.length) ul.innerHTML = '<li class="k">Bu saatte veri yok</li>';
+}
+
+function yanSeriler(ul, belgeV, baslik) {
+  ul.replaceChildren();
+  const ser = belgeV?.seriler || {};
+  for (const ad of Object.keys(ser).sort()) {
+    const l = ser[ad]; if (!l.length) continue;
+    const son = l[l.length - 1], fark = son.s - son.n;
+    const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
+    a.textContent = baslik(ad, belgeV.adlar?.[ad]); b.textContent = `${Math.round(son.s)} dk (${fark >= 0 ? '+' : '−'}${Math.abs(fark).toFixed(0)}) · ${son.t}`;
+    b.style.color = fark > 3 ? 'var(--bad)' : fark < -2 ? 'var(--ok)' : 'inherit';
+    li.append(a, b); li.style.cursor = 'default'; ul.appendChild(li);
+  }
+  if (!ul.children.length) ul.innerHTML = '<li class="k">Bugün ölçüm yok</li>';
 }
 
 function yollarCiz() {
   const hz = hizlar(), sb = D.serbest, tb = $('t-yol'); tb.replaceChildren();
+  D.enYavas = [];
   if (!hz || !sb) return;
   const top = new Map();
   for (let k = 0; k < D.n; k++) {
@@ -341,6 +442,7 @@ function yollarCiz() {
     t.h += hz[k] * D.uz[k]; t.s += sb[k] * D.uz[k]; t.uz += D.uz[k]; t.n++;
   }
   const sat = [...top].filter(([, t]) => t.n >= 6 && t.uz > 300).map(([a, t]) => ({a, h: t.h / t.uz, s: t.s / t.uz, uz: t.uz})).map((r) => ({...r, o: Math.min(1, r.h / r.s)})).sort((p, q) => p.o - q.o).slice(0, 25);
+  D.enYavas = sat;
   for (const r of sat) {
     const tr = tb.insertRow(); tr.className = 'tik';
     tr.insertCell().textContent = D.adlar[r.a];
@@ -400,8 +502,11 @@ async function yenile(ilk) {
   D.turlar = yeni; $('kaydir').max = Math.max(0, yeni.length - 1);
   D.otobus = (otobus?.otobusler || []).map((o) => { const p = proje(o.e, o.b); return {h: o.h, u: p[0], v: p[1]}; });
   $('k-otobus').textContent = D.otobus.length.toLocaleString('tr-TR');
+  const hatAd = (a, ad) => `${a.replace('_gidis', ' gidiş').replace('_donus', ' dönüş')}${ad ? ' · ' + ad : ''}`;
   const gec = kartlar($('rotalar'), rotalar, (a) => rotaAd(a));
-  kartlar($('hatlar'), hatlar, (a, ad) => `${a.replace('_gidis', ' gidiş').replace('_donus', ' dönüş')}${ad ? ' · ' + ad : ''}`);
+  kartlar($('hatlar'), hatlar, hatAd);
+  yanSeriler($('y-rotalar'), rotalar, (a) => rotaAd(a));
+  yanSeriler($('y-hatlar'), hatlar, (a) => a.replace('_gidis', ' gidiş').replace('_donus', ' dönüş'));
   $('k-rota').textContent = gec.length ? (() => { const o = gec.reduce((x, y) => x + y, 0) / gec.length; return (o >= 0 ? '+' : '−') + Math.abs(o).toFixed(1) + ' dk'; })() : '—';
   $('durum').textContent = `Canlı · son tur ${durum.son_tarih} ${durum.son.slice(0, 2)}:${durum.son.slice(2)} · ${new Date().toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'})}'de yenilendi`;
   $('durum').className = 'durum canli';
@@ -438,6 +543,7 @@ setTimeout(async () => {
   katman.addTo(map);
   $('ortu').remove();
   try { await yenile(true); } catch (e) { $('durum').textContent = 'Hata: ' + e.message; $('durum').className = 'durum'; }
+  setInterval(tazelik, 60 * 1000);
   setInterval(() => yenile(false).catch((e) => { $('durum').textContent = 'Yenilenemedi: ' + e.message; $('durum').className = 'durum'; }), 3 * 60 * 1000);
 }, 30);
 }
