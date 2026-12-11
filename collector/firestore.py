@@ -52,6 +52,9 @@ class Yukleyici:
     def profil_oku_hepsi(self) -> dict[str, dict]:
         return {d.id: d.to_dict() for d in self.db.collection("trafik_profil").stream()}
 
+    def oneri_yaz(self, anahtar: str, doc: dict):
+        self.db.collection("trafik_oneri").document(anahtar).set(doc)
+
     def araliklari_oku(self) -> dict:
         return {d.id: d.to_dict() for d in self.db.collection("trafik_aralik").stream()}
 

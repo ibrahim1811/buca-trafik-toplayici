@@ -158,8 +158,25 @@ Bulut toplayıcısı (`bulut.py`, GitHub Actions) Firestore'a yazar. Koleksiyon 
 | `trafik_statik/duraklar` | `{duraklar: [...]}` |
 | `trafik_kalibrasyon/{hat}_{yon}` | Bölüm × saat dilimi kalibrasyon çarpanları |
 | `trafik_son/{hat}_{yon}` | O hat-yönün en son `hat_sure` kaydı (tek okumayla güncel durum) |
+| `trafik_yollar/{rota}` | `{yollar: {yol_id: ["i:j" hücreler]}}` — araba alternatif yollarının kimliği |
+| `trafik_kova/araba_{rota}_{yol_id}` | `{rota, yol_id, etiket, mesafe_m, degerler: {gun: {"HH:MM": [sn ≤8]}}}` |
+| `trafik_kova/hat_{hat}_{yon}` | `{hat, yon, ad, duraklar, degerler: {gun: {dilim: [toplam_sn]}}, sekil: {gun: {dilim: [0..1]}}}` |
+| `trafik_aralik/{hat}_{yon}` | `{kovalar: {"hi_08": [sefer aralığı sn ≤30]}}` — bekleme = medyan/2 |
+| `trafik_profil/araba_{rota}_{gun}_{HH}` | TomTom ileri tarihli: `{alternatifler: [{ts, yol_id, etiket, su_an_sn, mesafe_m}]}` |
+| `trafik_profil/hat_{hat}_{yon}_{gun}_{HH}` | `{hat, yon, ad, ts, duraklar: [{id, ad, su_an}]}` |
+| `trafik_oneri/{hedef}_{yon}_{gun}` | Uygulamanın okuduğu öneri belgesi (aşağıda) |
 | `trafik_sayac/{YYYY-MM-DD}` | `{gunluk, birakilan, durdurulan}` — gerçek gönderilen TomTom istekleri; 3. tur bırakmada `durdurulan: true` |
 | `trafik_sayac/{YYYY-MM}` | `{aylik}` |
 | `trafik_statik/meta` | `{hatlar, guncelleme}`; statik veri 7 günde bir yenilenir |
 
 ESHOT "Otobüsüm Nerede" sayfası GitHub IP'lerini engellediği için bulut verisinde `web` alanı yoktur. Android uygulamasının okuyabilmesi için `firestore.rules` dosyasına `trafik_gunler` ve `trafik_statik` için okuma izni eklenmeli.
+
+## Öneriler (`trafik_oneri/{hedef}_{yon}_{gun}`)
+`hedef`: sirinyer, radikal, hasanaga, tinaztepe, evka1_pazar · `yon`: `git` (ev→hedef) / `don` (hedef→ev) · `gun`: 1 (Pzt)–7 (Paz).
+```
+{hedef, yon, gun, guncelleme, sema_surumu: 1,
+ kovalar: {"08:00": {araba: [{yol_id, etiket, sure_sn, p80_sn, mesafe_m, kaynak, n}],
+                     otobus: [{bacaklar: [{hat, yon, binis:{id,ad}, inis:{id,ad}, sure_sn}], bekleme_sn, yurume_m, sure_sn, kaynak, n}]}},
+ en_iyi: {araba: [{saat, sure_sn, yol_id, etiket}], otobus: [{saat, sure_sn, ozet}]}}
+```
+Kova 30 dk. `kaynak: "olcum"` = o gün×dilimde ≥3 kendi ölçümün medyanı; `"profil"` = TomTom ileri tarihli tahmin × öğrenilmiş oran. Otobüs `sure_sn` kapıdan kapıya (yürüme 1,2 m/sn × 1,3 + beklemeler + yolculuk). Gece `oneri.yml` (toplayıcı zinciri 00 saatinde tetikler) üretir.

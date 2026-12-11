@@ -1,0 +1,40 @@
+name: oneri
+
+on:
+  workflow_dispatch:
+    inputs:
+      tarih:
+        description: "İşlenecek gün YYYY-MM-DD (boş = dün)"
+        default: ""
+      profil_yok:
+        description: "TomTom profil sorgularını atla (true/false)"
+        default: "false"
+
+concurrency:
+  group: oneri
+  cancel-in-progress: false
+
+jobs:
+  oneri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Öneri üret
+        env:
+          TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
+          FIREBASE_KEY_JSON: ${{ secrets.FIREBASE_KEY_JSON }}
+          TOPLAYICI_CONFIG: ${{ secrets.TOPLAYICI_CONFIG }}
+          TARIH: ${{ github.event.inputs.tarih }}
+          PROFIL_YOK: ${{ github.event.inputs.profil_yok }}
+        run: |
+          ARGS=""
+          if [ -n "$TARIH" ]; then ARGS="$ARGS --tarih $TARIH"; fi
+          if [ "$PROFIL_YOK" = "true" ]; then ARGS="$ARGS --profil-yok"; fi
+          python oneri_gece.py $ARGS

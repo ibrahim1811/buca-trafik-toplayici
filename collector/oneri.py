@@ -9,6 +9,7 @@ EN_IYI = 3
 YURUME_HIZI = 1.2
 YURUME_KATSAYI = 1.3
 YAKIN_DURAK_M = 500
+YER_YAKIN_M = 300
 AKTARMA_YURUME_M = 250
 SEMA_SURUMU = 1
 DILIMLER = [f"{h:02d}:{m:02d}" for h in range(6, 24) for m in (0, 30)]
@@ -96,7 +97,7 @@ def _adaylar(kayit: dict, nokta: dict, idler: list[int] | None) -> list[tuple[in
         if d.get("enlem") is None:
             continue
         if idler is not None:
-            if int(d["id"]) in idler:
+            if int(d["id"]) in idler or _yurume(nokta, d) <= YER_YAKIN_M * YURUME_KATSAYI:
                 sonuc.append((i, _yurume(nokta, d)))
         elif _yurume(nokta, d) <= YAKIN_DURAK_M * YURUME_KATSAYI:
             sonuc.append((i, _yurume(nokta, d)))

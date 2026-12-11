@@ -79,3 +79,9 @@ def test_hat_kaydi_olcum_ve_profil():
     assert oran == 1.25
     k2 = oneri.hat_kaydi(kd, prof, "2", "08:00", oran)
     assert k2["kaynak"] == "profil" and k2["duraklar"][1]["su_an"] == 1000
+
+
+def test_hedefe_yakin_durak_da_kabul():
+    yapi = oneri.otobus_yapisi([K1], EV, None, {"enlem": 38.3901, "boylam": 27.1482}, [999])
+    s = oneri.otobus_secenekleri(yapi, {"875_gidis": K1}, lambda hy: 300)
+    assert s and s[0]["bacaklar"][0]["inis"]["id"] == 3

@@ -47,4 +47,5 @@ jobs:
           gh workflow run toplayici.yml --repo "${{ github.repository }}" --ref main
           if [ "$(TZ=Europe/Istanbul date +%H)" = "00" ]; then
             gh workflow run kalibre.yml --repo "${{ github.repository }}" --ref main
+            gh workflow run oneri.yml --repo "${{ github.repository }}" --ref main
           fi
