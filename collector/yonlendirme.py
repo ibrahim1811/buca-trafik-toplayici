@@ -29,8 +29,8 @@ class _Onbellek:
         dolu = tablo.reshape(len(tablo), -1)
         varsayilan = a.maxspeed.astype(np.float32) * np.array([hiz.SINIF_KATSAYI[s] for s in range(8)], dtype=np.float32)[a.sinif]
         self.serbest = np.maximum(dolu.max(axis=1).astype(np.float32), varsayilan)
-        en_hizli = max(float(self.serbest.max()) if len(self.serbest) else 0.0, float(tablo.max()) if tablo.size else 0.0, 130.0)
-        self.vmax_ms = en_hizli / float(self.katsayi.min()) / 3.6
+        etkin = self.serbest / self.katsayi[a.sinif] if len(self.serbest) else np.zeros(1)
+        self.vmax_ms = max(float(etkin.max()), 30.0) / 3.6
         self.serbest_sure = (a.uzunluk / (self.serbest / 3.6)).astype(float).tolist()
         self.hizlar: dict = {}
 

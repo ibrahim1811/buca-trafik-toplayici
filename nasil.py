@@ -89,6 +89,7 @@ def main() -> int:
     import os
     from bulut import ayarlar
     cfg = ayarlar() if os.getenv("TOPLAYICI_CONFIG") or not C.CONFIG_YOLU.exists() else C.yukle()
+    cfg["eshot_web_kullan"] = False
     bas, bit = yer_coz(cfg, args.nereden), yer_coz(cfg, args.nereye)
     simdi = C.simdi(cfg)
     gun = date.fromisoformat(args.tarih) if args.tarih else simdi.date()

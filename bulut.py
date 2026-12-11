@@ -194,11 +194,10 @@ def main():
 
     if karo_acik:
         if karo_is is not None:
-            karo_is.join(timeout=180)
-        if karo_is is None or not karo_is.is_alive():
-            karo_oturum.bitir(an.date().isoformat())
-        else:
-            log.error("Karo turu bitmedi, arşiv yüklenmedi")
+            karo_is.join(timeout=600)
+            if karo_is.is_alive():
+                log.error("Karo turu 10 dk'da bitmedi; tamamlanan turlar yükleniyor")
+        karo_oturum.bitir(an.date().isoformat())
     log.info(f"Bitti. TomTom bu çalışmada: {sayac.durum()['gunluk']} istek")
     return 0
 

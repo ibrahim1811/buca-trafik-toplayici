@@ -48,7 +48,37 @@ def test_ardisik_hatada_geri_cekilir():
 
     def konum(hat):
         saat[0] += 0.1
-        raise EshotHatasi("429")
+        raise ConnectionError("429")
+
+    eshot_genel.topla([str(i) for i in range(12)], bitis=300.0, simdi_fn=lambda: saat[0], konum_fn=konum, bekle_fn=bekle, aralik_sn=1.0)
+    assert eshot_genel.GERI_CEKILME_SN in bekleyisler
+
+
+def test_hat_hatasi_geri_cekilme_tetiklemez():
+    saat, bekleyisler = [0.0], []
+
+    def bekle(sn):
+        bekleyisler.append(sn)
+        saat[0] += sn
+
+    def konum(hat):
+        saat[0] += 0.1
+        raise EshotHatasi("hat yok")
 
     eshot_genel.topla([str(i) for i in range(12)], bitis=30.0, simdi_fn=lambda: saat[0], konum_fn=konum, bekle_fn=bekle, aralik_sn=1.0)
-    assert eshot_genel.GERI_CEKILME_SN in bekleyisler
+    assert eshot_genel.GERI_CEKILME_SN not in bekleyisler
+
+
+def test_geri_cekilme_bitisi_asmaz():
+    saat, bekleyisler = [0.0], []
+
+    def bekle(sn):
+        bekleyisler.append(sn)
+        saat[0] += sn
+
+    def konum(hat):
+        saat[0] += 0.1
+        raise ConnectionError("429")
+
+    eshot_genel.topla([str(i) for i in range(12)], bitis=12.0, simdi_fn=lambda: saat[0], konum_fn=konum, bekle_fn=bekle, aralik_sn=1.0)
+    assert max(bekleyisler) <= 12.0

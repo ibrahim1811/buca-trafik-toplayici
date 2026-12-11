@@ -31,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python eshot_genel.py --blok-dk 60
       - name: Sonraki çalışmayı kuyruğa al
-        if: always() && !cancelled()
+        if: always() && vars.ESHOT_GENEL_DUR != '1'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

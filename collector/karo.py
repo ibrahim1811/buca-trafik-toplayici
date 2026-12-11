@@ -1,4 +1,5 @@
 import json
+import threading
 import logging
 import math
 from concurrent.futures import ThreadPoolExecutor
@@ -75,7 +76,7 @@ def ornekle(pbf: bytes | None, x: int, y: int, z: int = Z) -> list[tuple]:
                     if not (0 <= px < EXTENT and 0 <= py < EXTENT):
                         continue
                     anahtar = f"{x}:{y}:{int(px // HUCRE_PX)}:{int(py // HUCRE_PX)}"
-                    if anahtar not in sonuc:
+                    if anahtar not in sonuc or (sonuc[anahtar][1] == YOK and hiz != YOK):
                         cx = (int(px // HUCRE_PX) + 0.5) * HUCRE_PX
                         cy = (int(py // HUCRE_PX) + 0.5) * HUCRE_PX
                         enlem, boylam = _enlem_boylam(x, y, cx, cy, z)
@@ -166,6 +167,7 @@ class KaroOturumu:
         self.goruntuler: dict[str, np.ndarray] = {}
         self.acik = False
         self.gun = ""
+        self.kilit = threading.Lock()
 
     def baslat(self, gun: str) -> bool:
         self.gun = gun
@@ -213,24 +215,31 @@ class KaroOturumu:
             if pbf is not None and not o:
                 self.bos.add((x, y))
             ornekler.extend(o)
-        self.goruntuler[hhmm] = goruntu(ornekler, self.kayit)
+        with self.kilit:
+            self.goruntuler[hhmm] = goruntu(ornekler, self.kayit)
         hatali = sum(1 for v in veri.values() if v is None)
         log.info(f"Karo turu {hhmm}: {len(hedef)} karo, {hatali} hatalı, {len(ornekler)} hücre")
         return len(hedef)
 
     def bitir(self, tarih: str) -> None:
-        if not self.acik or not self.goruntuler:
-            return
+        with self.kilit:
+            if not self.acik or not self.goruntuler:
+                return
+            try:
+                self._yukle(tarih)
+            except Exception as e:
+                log.warning(f"Karo arşivi yüklenemedi: {e}")
+
+    def _yukle(self, tarih: str) -> None:
         self.kayit.kaydet(self.klasor / "hucreler.npz")
         self.kayit.kaydet(self.klasor / "hucreler_yedek.npz")
         (self.klasor / "bos.json").write_text(json.dumps(sorted(self.bos)), encoding="utf-8")
+        arsiv.yukle("karo-hucreler", [self.klasor / "hucreler.npz", self.klasor / "bos.json"], self.repo)
+        dosya = self.klasor / f"{min(self.goruntuler)}.npz"
+        with open(dosya, "wb") as f:
+            np.savez_compressed(f, **{f"t{k}": v for k, v in self.goruntuler.items()})
+        arsiv.yukle(f"karo-{tarih}", [dosya], self.repo)
         try:
-            arsiv.yukle("karo-hucreler", [self.klasor / "hucreler.npz", self.klasor / "bos.json"], self.repo)
             arsiv.yukle("karo-hucreler", [self.klasor / "hucreler_yedek.npz"], self.repo)
-            ilk = min(self.goruntuler)
-            dosya = self.klasor / f"{ilk}.npz"
-            with open(dosya, "wb") as f:
-                np.savez_compressed(f, **{f"t{k}": v for k, v in self.goruntuler.items()})
-            arsiv.yukle(f"karo-{tarih}", [dosya], self.repo)
         except arsiv.ArsivHatasi as e:
-            log.warning(f"Karo arşivi yüklenemedi: {e}")
+            log.warning(f"Yedek hücre kaydı yüklenemedi: {e}")

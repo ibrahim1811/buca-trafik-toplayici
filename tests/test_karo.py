@@ -86,7 +86,7 @@ def test_oturum_tur_ve_bitir(tmp_path, monkeypatch):
     assert o.bos == {(1, 1)} and depo.eklenen == [3]
     o.bitir("2026-12-11")
     assert yuklenen[0] == ("karo-hucreler", ["hucreler.npz", "bos.json"])
-    assert yuklenen[2] == ("karo-2026-12-11", ["0915.npz"])
+    assert yuklenen[1] == ("karo-2026-12-11", ["0915.npz"])
     g = np.load(tmp_path / "0915.npz")["t0915"]
     assert len(g) == len(o.kayit) and (g != 255).sum() > 500
 
@@ -136,3 +136,35 @@ def test_bozuk_karo_turu_bozmaz(tmp_path, monkeypatch):
     monkeypatch.setattr(karo, "indir", lambda xy, fn, anahtar, paralel=8: {(4714, 3148): PBF, (1, 1): b"\xff\x00bozuk"})
     o.baslat("2026-12-11")
     assert o.tur("0915", "k") == 3 and (1, 1) not in o.bos
+
+
+def test_yok_sonraki_gercek_hizla_ezilir(monkeypatch):
+    import mapbox_vector_tile
+    katman = {"Traffic flow": {"extent": 4096, "features": [
+        {"properties": {"road_type": "x"}, "geometry": {"type": "LineString", "coordinates": [[100, 100], [110, 100]]}},
+        {"properties": {"road_type": "y", "traffic_level": 40}, "geometry": {"type": "LineString", "coordinates": [[100, 100], [110, 100]]}}]}}
+    monkeypatch.setattr(mapbox_vector_tile, "decode", lambda b: katman)
+    o = karo.ornekle(b"x", 1, 1)
+    assert o and all(h == 40 for _, h, *_ in o)
+
+
+def test_yedek_hatasi_goruntuyu_engellemez(tmp_path, monkeypatch):
+    o, yuklenen = _oturum(tmp_path, monkeypatch, SahteDepo(), hucre_var=False)
+    o.baslat("2026-12-11")
+    o.tur("0915", "k")
+
+    def yukle(tag, dosyalar, repo=None):
+        if dosyalar[0].name == "hucreler_yedek.npz":
+            raise karo.arsiv.ArsivHatasi("ağ")
+        yuklenen.append((tag, [p.name for p in dosyalar]))
+    monkeypatch.setattr(karo.arsiv, "yukle", yukle)
+    o.bitir("2026-12-11")
+    assert ("karo-2026-12-11", ["0915.npz"]) in yuklenen
+
+
+def test_bitir_disk_hatasi_cokertmez(tmp_path, monkeypatch):
+    o, _ = _oturum(tmp_path, monkeypatch, SahteDepo(), hucre_var=False)
+    o.baslat("2026-12-11")
+    o.tur("0915", "k")
+    monkeypatch.setattr(karo.HucreKaydi, "kaydet", lambda self, yol: (_ for _ in ()).throw(OSError("disk dolu")))
+    o.bitir("2026-12-11")

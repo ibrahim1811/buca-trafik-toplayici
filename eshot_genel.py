@@ -42,12 +42,16 @@ def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.ha
                 if otobusler:
                     tur["hatlar"][hat] = {"t": int(t0), "o": [[b["otobus_id"], round(b["enlem"], 5), round(b["boylam"], 5), b.get("yon")] for b in otobusler]}
             except Exception as e:
-                ardisik += 1
                 tur["hata"] = tur.get("hata", 0) + 1
                 log.debug(f"{hat}: {hata_metni(e)}")
+                if isinstance(e, eshot.EshotHatasi):
+                    ardisik = 0
+                else:
+                    ardisik += 1
                 if ardisik >= HATA_ESIGI:
-                    log.warning(f"İZTEK {ardisik} ardışık hata ({hata_metni(e)}); {GERI_CEKILME_SN} sn bekleniyor")
-                    bekle_fn(GERI_CEKILME_SN)
+                    sure = min(GERI_CEKILME_SN, max(0.0, bitis - simdi_fn()))
+                    log.warning(f"İZTEK {ardisik} ardışık hata ({hata_metni(e)}); {round(sure)} sn bekleniyor")
+                    bekle_fn(sure)
                     ardisik = 0
             kalan = aralik_sn - (simdi_fn() - t0)
             if kalan > 0:
