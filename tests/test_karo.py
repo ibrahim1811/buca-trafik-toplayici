@@ -32,7 +32,7 @@ def test_hucre_kaydi_ekleme(tmp_path):
     a = k.ekle_veya_bul("1:2:3:4", 38.0, 27.0, "Local road")
     b = k.ekle_veya_bul("1:2:3:5", 38.1, 27.1, "Local road")
     assert (a, b) == (0, 1) and k.ekle_veya_bul("1:2:3:4", 0, 0, "") == 0
-    yol = tmp_path / "h.json"
+    yol = tmp_path / "h.npz"
     k.kaydet(yol)
     k2 = karo.HucreKaydi.yukle(yol)
     assert k2.ekle_veya_bul("1:2:3:5", 0, 0, "") == 1 and k2.ekle_veya_bul("9:9:9:9", 1, 1, "x") == 2
@@ -55,3 +55,52 @@ def test_indir_sayar(monkeypatch):
     monkeypatch.setattr(karo.requests, "get", lambda url, params, timeout: Y(200 if "/1/1" in url else 404))
     sonuc = karo.indir([(1, 1), (2, 2)], lambda: cagri.append(1) or True, anahtar="k", paralel=2)
     assert sonuc[(1, 1)] == b"x" and sonuc[(2, 2)] is None and len(cagri) == 2
+
+
+class SahteDepo:
+    def __init__(self, sayi=0):
+        self.sayi, self.eklenen = sayi, []
+
+    def karo_oku(self, gun):
+        return self.sayi
+
+    def karo_artir(self, gun, n):
+        self.eklenen.append(n)
+
+
+def _oturum(tmp_path, monkeypatch, depo, limit=45000, hucre_var=True):
+    yuklenen = []
+    monkeypatch.setattr(karo.arsiv, "indir", lambda tag, desen, hedef, repo=None: hucre_var)
+    monkeypatch.setattr(karo.arsiv, "yukle", lambda tag, dosyalar, repo=None: yuklenen.append((tag, [p.name for p in dosyalar])))
+    monkeypatch.setattr(karo, "karolar", lambda *a: [(4714, 3148), (1, 1), (2, 2)])
+    monkeypatch.setattr(karo, "indir", lambda xy, fn, anahtar, paralel=8: {(4714, 3148): PBF, (1, 1): b"", (2, 2): None})
+    o = karo.KaroOturumu(tmp_path, depo, limit=limit)
+    return o, yuklenen
+
+
+def test_oturum_tur_ve_bitir(tmp_path, monkeypatch):
+    depo = SahteDepo()
+    o, yuklenen = _oturum(tmp_path, monkeypatch, depo, hucre_var=False)
+    assert o.baslat("2026-12-11")
+    assert o.tur("0915", "k") == 3
+    assert o.bos == {(1, 1)} and depo.eklenen == [3]
+    o.bitir("2026-12-11")
+    assert yuklenen[0] == ("karo-hucreler", ["hucreler.npz", "bos.json"])
+    assert yuklenen[1] == ("karo-2026-12-11", ["0915.npz"])
+    g = np.load(tmp_path / "0915.npz")["t0915"]
+    assert len(g) == len(o.kayit) and (g != 255).sum() > 500
+
+
+def test_oturum_limit(tmp_path, monkeypatch):
+    o, _ = _oturum(tmp_path, monkeypatch, SahteDepo(44999))
+    o.baslat("2026-12-11")
+    assert o.tur("0915", "k") == 0
+
+
+def test_oturum_arsiv_hatasi_kapatir(tmp_path, monkeypatch):
+    o, _ = _oturum(tmp_path, monkeypatch, SahteDepo())
+
+    def hata(*a, **k):
+        raise karo.arsiv.ArsivHatasi("ağ")
+    monkeypatch.setattr(karo.arsiv, "indir", hata)
+    assert not o.baslat("2026-12-11") and o.tur("0915", "k") == 0

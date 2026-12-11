@@ -174,3 +174,9 @@ class FirestoreSayacDeposu:
 
     def yaz(self, gun: str, alanlar: dict) -> None:
         self.kol.document(gun).set(alanlar, merge=True)
+
+    def karo_oku(self, gun: str) -> int:
+        return int((self.kol.document(gun).get(retry=None, timeout=SAYAC_ZAMAN_ASIMI).to_dict() or {}).get("karo", 0))
+
+    def karo_artir(self, gun: str, n: int) -> None:
+        self.kol.document(gun).set({"karo": firestore.Increment(n)}, merge=True, retry=None, timeout=SAYAC_ZAMAN_ASIMI)

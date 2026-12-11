@@ -8,7 +8,7 @@ import time
 from datetime import timedelta
 
 from collector import config as C
-from collector import eshot, otobus, tomtom, yerler, yol
+from collector import eshot, karo, otobus, tomtom, yerler, yol
 from collector.firestore import FirestoreSayacDeposu, Yukleyici
 from collector.http import LimitHatasi, hata_metni
 from collector.zamanlama import calisma_saatinde, sonraki_hizali
@@ -133,6 +133,9 @@ def main():
 
     tomtom_slot = ilk_slot(cfg["tomtom_aralik_dk"])
     otobus_slot = ilk_slot(cfg["otobus_aralik_dk"])
+    karo_oturum = karo.KaroOturumu(C.KOK / "data" / "karo_calisma", FirestoreSayacDeposu(yukleyici.db), cfg.get("karo_gunluk_limit", 45000))
+    karo_acik = cfg.get("karo_topla", True) and karo_oturum.baslat(an.date().isoformat())
+    karo_slot = ilk_slot(cfg.get("karo_aralik_dk", 15)) if karo_acik else bitis
     eshot_slot = an.replace(second=0, microsecond=0)
     eshot_acik = cfg.get("eshot_canli", False) or cfg.get("kalibrasyon_topla", True)
     if not eshot_acik:
@@ -160,16 +163,24 @@ def main():
             guvenli("özet", yukleyici.ozet_guncelle, C.iso(otobus_slot)[:10], [], [], kayitlar)
             log.info("Otobüs: " + ", ".join(f"{k['id']} {round(k['otobus']['su_an_sn'] / 60)} dk (×{k['kalibrasyon']['carpan']})" if "otobus" in k else f"{k['id']} HATA" for k in kayitlar))
             otobus_slot = sonraki_hizali(an, cfg["otobus_aralik_dk"])
+        if karo_acik and an >= karo_slot:
+            try:
+                karo_oturum.tur(karo_slot.strftime("%H%M"), os.environ["TOMTOM_API_KEY"])
+            except Exception as e:
+                log.error(f"Karo turu başarısız: {hata_metni(e)}")
+            karo_slot = sonraki_hizali(an, cfg.get("karo_aralik_dk", 15))
         if eshot_acik and an >= eshot_slot:
             ts = C.iso(eshot_slot)
             konumlar, duraklar, kayitlar = eshot_turu(cfg, ts)
             guvenli("eshot", yukleyici.eshot_yaz, ts, konumlar, duraklar)
             guvenli("özet", yukleyici.ozet_guncelle, ts[:10], [], kayitlar)
             eshot_slot = sonraki_hizali(an, cfg["eshot_aralik_dk"])
-        bekle = (min(tomtom_slot, otobus_slot, eshot_slot, bitis) - C.simdi(cfg)).total_seconds()
+        bekle = (min(tomtom_slot, otobus_slot, eshot_slot, karo_slot, bitis) - C.simdi(cfg)).total_seconds()
         if bekle > 0:
             time.sleep(bekle)
 
+    if karo_acik:
+        karo_oturum.bitir(an.date().isoformat())
     log.info(f"Bitti. TomTom bu çalışmada: {sayac.durum()['gunluk']} istek")
     return 0
 

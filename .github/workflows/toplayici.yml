@@ -16,7 +16,7 @@ concurrency:
 
 permissions:
   actions: write
-  contents: read
+  contents: write
 
 jobs:
   topla:
@@ -35,6 +35,7 @@ jobs:
           TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
           FIREBASE_KEY_JSON: ${{ secrets.FIREBASE_KEY_JSON }}
           TOPLAYICI_CONFIG: ${{ secrets.TOPLAYICI_CONFIG }}
+          GH_TOKEN: ${{ github.token }}
         run: python bulut.py --blok-dk "${{ github.event.inputs.blok_dk || '30' }}"
       - name: Sonraki çalışmayı kuyruğa al
         if: always()

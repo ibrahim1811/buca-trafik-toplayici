@@ -1,10 +1,15 @@
 import json
+import logging
 import math
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import requests
+
+from collector import arsiv
+
+log = logging.getLogger(__name__)
 
 URL = "https://api.tomtom.com/traffic/map/4/tile/flow/absolute/{z}/{x}/{y}.pbf"
 Z = 13
@@ -94,15 +99,23 @@ class HucreKaydi:
         return i
 
     def kaydet(self, yol: Path) -> None:
-        Path(yol).write_text(json.dumps({"anahtarlar": self.anahtarlar, "enlem": self.enlem,
-                                         "boylam": self.boylam, "tip": self.tip}), encoding="utf-8")
+        tipler = sorted(set(self.tip))
+        kod = {t: i for i, t in enumerate(tipler)}
+        xy = np.array([[int(p) for p in a.split(":")] for a in self.anahtarlar], dtype=np.int32).reshape(-1, 4)
+        with open(yol, "wb") as f:
+            np.savez_compressed(f, xy=xy, enlem=np.array(self.enlem, dtype=np.float64),
+                                boylam=np.array(self.boylam, dtype=np.float64),
+                                tip=np.array([kod[t] for t in self.tip], dtype=np.uint8), tipler=np.array(tipler, dtype=str))
 
     @classmethod
     def yukle(cls, yol: Path) -> "HucreKaydi":
         k = cls()
         if Path(yol).exists():
-            d = json.loads(Path(yol).read_text(encoding="utf-8"))
-            k.anahtarlar, k.enlem, k.boylam, k.tip = d["anahtarlar"], d["enlem"], d["boylam"], d["tip"]
+            d = np.load(yol)
+            tipler = [str(t) for t in d["tipler"]]
+            k.anahtarlar = [":".join(str(v) for v in r) for r in d["xy"].tolist()]
+            k.enlem, k.boylam = d["enlem"].tolist(), d["boylam"].tolist()
+            k.tip = [tipler[i] for i in d["tip"].tolist()]
             k.indeks = {a: i for i, a in enumerate(k.anahtarlar)}
         return k
 
@@ -123,7 +136,76 @@ def indir(xy_listesi: list[tuple[int, int]], sayac_fn, anahtar: str, paralel: in
             r = requests.get(URL.format(z=z, x=xy[0], y=xy[1]), params={"key": anahtar}, timeout=15)
         except requests.RequestException:
             return xy, None
-        return xy, (r.content if r.status_code == 200 and r.content else None)
+        return xy, (r.content if r.status_code == 200 else None)
 
     with ThreadPoolExecutor(paralel) as havuz:
         return dict(havuz.map(tek, xy_listesi))
+
+
+class KaroOturumu:
+    def __init__(self, klasor: Path, depo, limit: int = 45000, repo: str | None = None):
+        self.klasor, self.depo, self.limit, self.repo = Path(klasor), depo, limit, repo
+        self.kayit = HucreKaydi()
+        self.bos: set = set()
+        self.goruntuler: dict[str, np.ndarray] = {}
+        self.acik = False
+        self.gun = ""
+
+    def baslat(self, gun: str) -> bool:
+        self.gun = gun
+        self.klasor.mkdir(parents=True, exist_ok=True)
+        try:
+            arsiv.indir("karo-hucreler", "*", self.klasor, self.repo)
+        except arsiv.ArsivHatasi as e:
+            log.warning(f"Karo hücre kaydı indirilemedi, karo kapalı: {e}")
+            return False
+        self.kayit = HucreKaydi.yukle(self.klasor / "hucreler.npz")
+        bos = self.klasor / "bos.json"
+        self.bos = {tuple(x) for x in json.loads(bos.read_text(encoding="utf-8"))} if bos.exists() else set()
+        self.acik = True
+        return True
+
+    def _kullanilan(self) -> int:
+        try:
+            return int(self.depo.karo_oku(self.gun))
+        except Exception as e:
+            log.warning(f"Karo sayacı okunamadı: {e}")
+            return self.limit
+
+    def tur(self, hhmm: str, anahtar: str) -> int:
+        if not self.acik:
+            return 0
+        hedef = [xy for xy in karolar() if xy not in self.bos]
+        if self._kullanilan() + len(hedef) > self.limit:
+            log.warning("Karo günlük sınırı doldu, tur atlandı")
+            return 0
+        veri = indir(hedef, lambda: True, anahtar=anahtar)
+        try:
+            self.depo.karo_artir(self.gun, len(hedef))
+        except Exception as e:
+            log.warning(f"Karo sayacı yazılamadı: {e}")
+        ornekler = []
+        for (x, y), pbf in veri.items():
+            o = ornekle(pbf, x, y) if pbf else []
+            if pbf is not None and not o:
+                self.bos.add((x, y))
+            ornekler.extend(o)
+        self.goruntuler[hhmm] = goruntu(ornekler, self.kayit)
+        hatali = sum(1 for v in veri.values() if v is None)
+        log.info(f"Karo turu {hhmm}: {len(hedef)} karo, {hatali} hatalı, {len(ornekler)} hücre")
+        return len(hedef)
+
+    def bitir(self, tarih: str) -> None:
+        if not self.acik or not self.goruntuler:
+            return
+        self.kayit.kaydet(self.klasor / "hucreler.npz")
+        (self.klasor / "bos.json").write_text(json.dumps(sorted(self.bos)), encoding="utf-8")
+        try:
+            arsiv.yukle("karo-hucreler", [self.klasor / "hucreler.npz", self.klasor / "bos.json"], self.repo)
+            ilk = min(self.goruntuler)
+            dosya = self.klasor / f"{ilk}.npz"
+            with open(dosya, "wb") as f:
+                np.savez_compressed(f, **{f"t{k}": v for k, v in self.goruntuler.items()})
+            arsiv.yukle(f"karo-{tarih}", [dosya], self.repo)
+        except arsiv.ArsivHatasi as e:
+            log.warning(f"Karo arşivi yüklenemedi: {e}")
