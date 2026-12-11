@@ -168,6 +168,7 @@ class KaroOturumu:
         self.acik = False
         self.gun = ""
         self.kilit = threading.Lock()
+        self.tur_sonrasi = None
 
     def baslat(self, gun: str) -> bool:
         self.gun = gun
@@ -216,9 +217,15 @@ class KaroOturumu:
                 self.bos.add((x, y))
             ornekler.extend(o)
         with self.kilit:
-            self.goruntuler[hhmm] = goruntu(ornekler, self.kayit)
+            g = self.goruntuler[hhmm] = goruntu(ornekler, self.kayit)
+            enlem, boylam = list(self.kayit.enlem), list(self.kayit.boylam)
         hatali = sum(1 for v in veri.values() if v is None)
         log.info(f"Karo turu {hhmm}: {len(hedef)} karo, {hatali} hatalı, {len(ornekler)} hücre")
+        if self.tur_sonrasi:
+            try:
+                self.tur_sonrasi(g, enlem, boylam, self.gun, hhmm)
+            except Exception as e:
+                log.warning(f"Karo tur sonrası işlem başarısız: {e}")
         return len(hedef)
 
     def bitir(self, tarih: str) -> None:

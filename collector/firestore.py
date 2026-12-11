@@ -62,6 +62,13 @@ class Yukleyici:
     def belge_yaz(self, kol: str, anahtar: str, doc: dict):
         self.db.collection(kol).document(anahtar).set(doc)
 
+    def belge_birlestir(self, kol: str, anahtar: str, doc: dict):
+        self.db.collection(kol).document(anahtar).set(doc, merge=True)
+
+    def belge_oku(self, kol: str, anahtar: str) -> dict | None:
+        d = self.db.collection(kol).document(anahtar).get()
+        return d.to_dict() if d.exists else None
+
     def oneri_yaz(self, anahtar: str, doc: dict):
         self.db.collection("trafik_oneri").document(anahtar).set(doc)
 

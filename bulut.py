@@ -9,7 +9,7 @@ import time
 from datetime import timedelta
 
 from collector import config as C
-from collector import eshot, karo, otobus, tomtom, yerler, yol
+from collector import eshot, karo, otobus, pano, tomtom, yerler, yol
 from collector.firestore import FirestoreSayacDeposu, Yukleyici
 from collector.http import LimitHatasi, hata_metni
 from collector.zamanlama import calisma_saatinde, sonraki_hizali
@@ -141,6 +141,9 @@ def main():
         karo_acik = False
         log.error(f"Karo oturumu başlatılamadı: {hata_metni(e)}")
     karo_is = None
+    if karo_acik and cfg.get("pano_yaz", True):
+        panocu = pano.Pano(C.KOK / "data" / "karo_calisma", yukleyici)
+        karo_oturum.tur_sonrasi = panocu.tur
 
     def karo_tur(hhmm):
         try:
@@ -166,6 +169,7 @@ def main():
                 guvenli("tomtom", yukleyici.tomtom_yaz, k)
             guvenli("yollar", yukleyici.yollar_yaz, yollar)
             guvenli("özet", yukleyici.ozet_guncelle, ts[:10], [k for k in kayitlar if k.get("alternatif", 0) == 0], [])
+            guvenli("pano rota", pano.seri_ekle, yukleyici, "rotalar", ts[:10], pano.rota_noktalari(kayitlar))
             log.info("Araç: " + ", ".join(f"{k['rota']} {round(k['su_an_sn'] / 60)} dk" if "su_an_sn" in k else f"{k['rota']} HATA" for k in kayitlar))
             tomtom_slot = sonraki_hizali(an, cfg["tomtom_aralik_dk"])
         if an >= otobus_slot:
@@ -173,6 +177,7 @@ def main():
             for k in kayitlar:
                 guvenli("hat", yukleyici.hat_yaz, k)
             guvenli("özet", yukleyici.ozet_guncelle, C.iso(otobus_slot)[:10], [], [], kayitlar)
+            guvenli("pano hat", pano.seri_ekle, yukleyici, "hatlar", C.iso(otobus_slot)[:10], *pano.hat_noktalari(kayitlar))
             log.info("Otobüs: " + ", ".join(f"{k['id']} {round(k['otobus']['su_an_sn'] / 60)} dk (×{k['kalibrasyon']['carpan']})" if "otobus" in k else f"{k['id']} HATA" for k in kayitlar))
             otobus_slot = sonraki_hizali(an, cfg["otobus_aralik_dk"])
         if karo_acik and an >= karo_slot:

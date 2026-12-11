@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>İzmir trafiği</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1115);--ink:light-dark(#14161a,#eceef2);--mut:light-dark(#5d6470,#9aa1ad);--line:light-dark(#e4e6ea,#262a31);--panel:light-dark(#f6f7f9,#171a20);--land:light-dark(#f2efe8,#1b1e23);--sea:light-dark(#9ccbe0,#1d3a4c);--road:light-dark(#d2d0ca,#3a3e46);--acc:#0b6bcb;--ok:#1f9d55;--warn:#f0a202;--slow:#ea6a12;--bad:#d4213d;--jam:#7d0b1f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{padding:14px 16px 8px;max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+h1{font-size:clamp(24px,3.4vw,36px);line-height:1.05;margin:0;font-weight:700}
+.durum{color:var(--mut);font-size:14px}
+.durum.canli::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
+.alt{color:var(--mut);margin:0;flex-basis:100%;font-size:15px}
+.harita-alan{position:relative;height:min(78vh,820px);min-height:440px;border-block:1px solid var(--line)}
+#harita{position:absolute;inset:0}
+.leaflet-container{font:inherit;background:var(--land)}
+.panel{position:absolute;z-index:500;background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px rgb(0 0 0/.14);padding:10px 12px}
+.ust{top:10px;left:56px;right:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:720px}
+.ust input{flex:1 1 200px;font:inherit;font-size:16px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button{font:inherit;font-size:14px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.arama{position:relative;flex:1 1 220px;display:flex}
+.sonuc{position:absolute;top:100%;left:0;right:0;margin-top:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px;max-height:260px;overflow:auto;display:none;z-index:2}
+.sonuc button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none}
+.zaman{bottom:12px;left:10px;right:10px;max-width:720px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+.zaman input{width:100%;accent-color:var(--acc);height:32px}
+.zaman b{font-variant-numeric:tabular-nums;font-size:19px;min-width:5ch;text-align:right}
+.lejant{bottom:92px;right:10px;font-size:13px;display:grid;gap:3px}
+.lejant i{display:inline-block;width:22px;height:5px;border-radius:3px;margin-right:8px;vertical-align:middle}
+.ortu{position:absolute;inset:0;display:grid;place-items:center;z-index:600;background:var(--land);font-size:15px;color:var(--mut);padding:20px;text-align:center}
+.leaflet-popup-content{margin:12px 14px;font-size:14px;line-height:1.45}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg);color:var(--ink)}
+.k{color:var(--mut)}
+main{max-width:1400px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi div{background:var(--panel);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font-size:30px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--mut);font-size:13px}
+.iki{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}
+section{background:var(--panel);border-radius:14px;padding:14px 16px}
+h2{font-size:18px;margin:0 0 2px;font-weight:600}
+.not{color:var(--mut);font-size:13px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px}
+th{color:var(--mut);font-weight:500;font-size:12px}
+.s{text-align:right}
+tr.tik{cursor:pointer}
+.cubuk{height:8px;border-radius:4px;background:var(--line);min-width:50px}
+.cubuk div{height:100%;border-radius:4px}
+.grafik{position:relative;min-height:220px}
+.grafik svg{display:block;overflow:visible}
+.grafik text{fill:var(--mut);font-size:12px}
+.ipucu{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;box-shadow:0 4px 14px rgb(0 0 0/.14);white-space:nowrap}
+.kartlar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px}
+.kartlar>div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kartlar h3{margin:0;font-size:15px;font-weight:600}
+.buyuk{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.kucuk{color:var(--mut);font-size:13px}
+.scroll{overflow-x:auto}
+details{color:var(--mut);font-size:14px}
+@media(max-width:600px){.lejant{display:none}.harita-alan{height:68vh}.ust{left:52px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>İzmir trafiği</h1>
+  <span class="durum" id="durum">Bağlanıyor…</span>
+  <p class="alt" id="cumle">Firebase'den canlı veri alınıyor.</p>
+</header>
+<div class="harita-alan">
+  <div id="harita"></div>
+  <div class="panel ust">
+    <div class="arama"><input type="search" id="ara" placeholder="Yol ara" aria-label="Yol ara" autocomplete="off"><div class="sonuc" id="sonuc"></div></div>
+    <button type="button" id="b-otobus" aria-pressed="true">Otobüs</button>
+    <button type="button" id="b-sokak" aria-pressed="true">Sokak</button>
+    <button type="button" id="b-konum" aria-label="Konumuma git">Konumum</button>
+  </div>
+  <div class="panel lejant">
+    <span><i style="background:var(--ok)"></i>Akıcı</span>
+    <span><i style="background:var(--warn)"></i>Yavaş</span>
+    <span><i style="background:var(--slow)"></i>Sıkışık</span>
+    <span><i style="background:var(--bad)"></i>Çok sıkışık</span>
+    <span><i style="background:var(--jam)"></i>Kapalı</span>
+    <span><i style="background:var(--road)"></i>Veri yok</span>
+  </div>
+  <div class="panel zaman">
+    <button type="button" id="oynat">▶ Oynat</button>
+    <input type="range" id="kaydir" min="0" max="0" value="0" aria-label="Saat">
+    <b id="saat">--:--</b>
+  </div>
+  <div class="ortu" id="ortu">Harita hazırlanıyor…</div>
+</div>
+<main>
+  <div class="kpi">
+    <div><b id="k-akis">—</b><span>Şehir geneli akış</span></div>
+    <div><b id="k-yogun">—</b><span>Sıkışık yol payı</span></div>
+    <div><b id="k-otobus">—</b><span>Haritadaki otobüs</span></div>
+    <div><b id="k-rota">—</b><span>Rotalarında ort. gecikme</span></div>
+  </div>
+  <div class="iki">
+    <section>
+      <h2>Son 24 saatte şehir geneli akış</h2>
+      <p class="not">Noktaya dokununca harita o saate gider.</p>
+      <div class="grafik" id="g-sehir"></div>
+    </section>
+    <section>
+      <h2>İlçeler</h2>
+      <p class="not">Seçili saatte. Satıra dokununca harita ilçeye gider.</p>
+      <div class="scroll"><table><thead><tr><th>İlçe</th><th class="s">Akış</th><th></th><th class="s">Ort. hız</th></tr></thead><tbody id="t-ilce"></tbody></table></div>
+    </section>
+  </div>
+  <section>
+    <h2>En yavaş ana yollar</h2>
+    <p class="not">Seçili saatte; cadde, bulvar ve üstü. Dokununca harita yola gider.</p>
+    <div class="scroll"><table><thead><tr><th>Yol</th><th class="s">Akış</th><th class="s">Şu an</th><th class="s">Serbest</th><th class="s">Uzunluk</th></tr></thead><tbody id="t-yol"></tbody></table></div>
+  </section>
+  <section>
+    <h2>Rotaların</h2>
+    <p class="not">TomTom yolculuk süreleri. Kalın çizgi ölçülen süre, ince çizgi o saatin normali.</p>
+    <div class="kartlar" id="rotalar"></div>
+  </section>
+  <section>
+    <h2>Otobüs hatların</h2>
+    <p class="not">Hattın uçtan uca tahmini süresi.</p>
+    <div class="kartlar" id="hatlar"></div>
+  </section>
+  <details>
+    <summary>Nasıl çalışıyor</summary>
+    <p>Bu dosya açılınca Firebase'e misafir olarak bağlanır ve toplayıcının 15 dakikada bir yazdığı trafik_pano verisini okur; 3 dakikada bir yeniler. TomTom trafik karolarındaki hızlar OpenStreetMap yol ağına eşlenir. "Akış", anlık hızın serbest akış hızına oranıdır. Serbest akış kaynağı: <span id="serbest">—</span>. Yollar © OpenStreetMap katkıcıları, trafik TomTom, otobüsler ESHOT.</p>
+  </details>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const GOMULU = /*GOMULU*/null;
+</script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const FB = GOMULU.firebase;
+const renkOku = () => { const k = document.createElement('i'); document.body.appendChild(k); const o = {}; for (const a of ['ok', 'warn', 'slow', 'bad', 'jam', 'road', 'sea', 'land', 'ink', 'bg']) { k.style.color = `var(--${a})`; o[a] = getComputedStyle(k).color; } k.remove(); return o; };
+let R = renkOku();
+const kova = (o) => o === null ? 'road' : o < 0 ? 'jam' : o < 0.25 ? 'bad' : o < 0.5 ? 'slow' : o < 0.75 ? 'warn' : 'ok';
+const yuzde = (v) => v === null || v === undefined ? '—' : '%' + Math.round(v);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const ILCE = {Konak: [38.418, 27.138], Karabağlar: [38.372, 27.125], Buca: [38.375, 27.210], Bornova: [38.470, 27.235], Bayraklı: [38.462, 27.170], Karşıyaka: [38.470, 27.105], Çiğli: [38.510, 27.025], Gaziemir: [38.325, 27.150], Balçova: [38.390, 27.060], Narlıdere: [38.395, 26.995], Güzelbahçe: [38.370, 26.910], Menemen: [38.605, 27.070], Torbalı: [38.160, 27.365], Kemalpaşa: [38.425, 27.425]};
+const SINIF_AD = ['Otoyol', 'Ana arter', 'Birincil yol', 'İkincil yol', 'Üçüncül yol', 'Bağlantı yolu', 'Sokak', 'Servis yolu'];
+
+let token = null, tokenBitis = 0;
+const depo = {al(k) { try { return localStorage.getItem(k); } catch { return null; } }, koy(k, v) { try { localStorage.setItem(k, v); } catch {} }};
+async function girisYap() {
+  if (token && Date.now() < tokenBitis) return token;
+  const rt = depo.al('pano_rt');
+  let r;
+  if (rt) {
+    r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${FB.apiKey}`, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(rt)});
+    if (r.ok) { const j = await r.json(); token = j.id_token; tokenBitis = Date.now() + (j.expires_in - 120) * 1000; depo.koy('pano_rt', j.refresh_token); return token; }
+  }
+  r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FB.apiKey}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({returnSecureToken: true})});
+  if (!r.ok) throw new Error('Firebase girişi başarısız (' + r.status + ')');
+  const j = await r.json(); token = j.idToken; tokenBitis = Date.now() + (j.expiresIn - 120) * 1000; depo.koy('pano_rt', j.refreshToken);
+  return token;
+}
+const deger = (v) => {
+  if ('stringValue' in v) return v.stringValue; if ('integerValue' in v) return Number(v.integerValue); if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue; if ('nullValue' in v) return null; if ('timestampValue' in v) return v.timestampValue;
+  if ('bytesValue' in v) return {bytes: v.bytesValue};
+  if ('mapValue' in v) return alanlar(v.mapValue.fields || {}); if ('arrayValue' in v) return (v.arrayValue.values || []).map(deger);
+  return null;
+};
+const alanlar = (f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, deger(v)]));
+async function belge(ad) {
+  const t = await girisYap();
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/trafik_pano/${ad}`, {headers: {Authorization: 'Bearer ' + t}});
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`${ad} okunamadı (${r.status})`);
+  return alanlar((await r.json()).fields || {});
+}
+async function ac(b) {
+  const ham = Uint8Array.from(atob(b.bytes), (c) => c.charCodeAt(0));
+  const akis = new Blob([ham]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(akis).arrayBuffer());
+}
+
+const map = L.map('harita', {zoomAnimation: false, minZoom: 10, maxZoom: 18, preferCanvas: true}).setView([38.415, 27.16], 13);
+map.attributionControl.setPrefix('').addAttribution('© OpenStreetMap · TomTom · ESHOT');
+const proje = (la, lo) => { const s = Math.sin(la * Math.PI / 180); return [lo / 360 + 0.5, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
+const ters = (u, v) => L.latLng(Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180 / Math.PI, (u - 0.5) * 360);
+
+const D = {turlar: [], tdoc: new Map(), otobus: [], secili: undefined};
+let tur = -1, goster = {otobus: true, sokak: true}, sonaKilitli = true;
+
+function yolHazirla(yol) {
+  const n = yol.g.length; let top = 0; for (const g of yol.g) top += g.length / 2;
+  const u = new Float64Array(top), v = new Float64Array(top), ofs = new Uint32Array(n + 1);
+  const bx0 = new Float64Array(n), bx1 = new Float64Array(n), by0 = new Float64Array(n), by1 = new Float64Array(n), uz = new Float32Array(n);
+  const M = 2 * Math.PI * 6378137 * Math.cos(38.42 * Math.PI / 180);
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    ofs[k] = j; const g = yol.g[k]; let la = 0, lo = 0, x0 = 2, x1 = -1, y0 = 2, y1 = -1, t = 0;
+    for (let i = 0; i < g.length; i += 2) { la += g[i]; lo += g[i + 1]; const p = proje(la / 1e5, lo / 1e5); u[j] = p[0]; v[j] = p[1]; if (i) t += Math.hypot(u[j] - u[j - 1], v[j] - v[j - 1]); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); j++; }
+    bx0[k] = x0; bx1[k] = x1; by0[k] = y0; by1[k] = y1; uz[k] = t * M;
+  }
+  ofs[n] = j;
+  Object.assign(D, {n, u, v, ofs, bx0, bx1, by0, by1, uz, sinif: Uint8Array.from(yol.s), ad: Int32Array.from(yol.a), adlar: yol.n});
+  D.kiyi = GOMULU.kiyi.map((g) => { let la = 0, lo = 0; const o = []; for (let i = 0; i < g.length; i += 2) { la += g[i]; lo += g[i + 1]; o.push(...proje(la / 1e5, lo / 1e5)); } return o; });
+}
+const oran = (h, s) => h === undefined || h === 255 || !s ? null : h === 254 ? -1 : Math.min(1, h / s);
+const hizlar = () => D.tdoc.get(D.turlar[tur]?.id)?.hiz;
+
+const Katman = L.Layer.extend({
+  onAdd(m) { this._c = L.DomUtil.create('canvas'); m.getPanes().overlayPane.appendChild(this._c); m.on('moveend zoomend resize', this.ciz, this); this.ciz(); },
+  ciz() {
+    const m = this._map, c = this._c; if (!m) return;
+    const boy = m.getSize(), pad = 0.3, ust = m.containerPointToLayerPoint([-boy.x * pad, -boy.y * pad]);
+    const w = Math.round(boy.x * (1 + 2 * pad)), h = Math.round(boy.y * (1 + 2 * pad)), dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
+    L.DomUtil.setPosition(c, ust);
+    const z = m.getZoom(), olc = 256 * 2 ** z, po = m.getPixelOrigin(), ox = po.x + ust.x, oy = po.y + ust.y;
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.lineCap = 'round'; g.lineJoin = 'round';
+    const u0 = ox / olc, v0 = oy / olc, u1 = (ox + w) / olc, v1 = (oy + h) / olc;
+    g.strokeStyle = R.sea; g.lineWidth = Math.max(2, (z - 9) * 1.5); g.beginPath();
+    for (const p of D.kiyi) { g.moveTo(p[0] * olc - ox, p[1] * olc - oy); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i] * olc - ox, p[i + 1] * olc - oy); }
+    g.stroke();
+    const hz = hizlar(), sb = D.serbest, sokak = goster.sokak && z >= 13;
+    const gen = (s) => Math.max(0.6, [5, 4.5, 4, 3.2, 2.6, 2, 1.4, 1][s] * Math.min(1.7, 0.55 + (z - 11) * 0.18));
+    const gr = new Map();
+    for (let k = 0; k < D.n; k++) {
+      const s = D.sinif[k];
+      if ((s >= 6 && !sokak) || (s === 7 && z < 15)) continue;
+      if (D.bx1[k] < u0 || D.bx0[k] > u1 || D.by1[k] < v0 || D.by0[k] > v1) continue;
+      const kv = hz && sb ? kova(oran(hz[k], sb[k])) : 'road', a = kv + '|' + s;
+      let l = gr.get(a); if (!l) gr.set(a, l = []); l.push(k);
+    }
+    const sira = ['ok', 'warn', 'slow', 'bad', 'jam'];
+    const anahtarlar = [...gr.keys()].sort((a, b) => { const [ka, sa] = a.split('|'), [kb, sb2] = b.split('|'); return (ka === 'road' ? 0 : 1) - (kb === 'road' ? 0 : 1) || sb2 - sa || sira.indexOf(ka) - sira.indexOf(kb); });
+    for (const a of anahtarlar) {
+      const [kv, s] = a.split('|');
+      g.strokeStyle = R[kv]; g.lineWidth = gen(+s) * (kv === 'road' ? 0.8 : 1); g.beginPath();
+      for (const k of gr.get(a)) { const x = D.ofs[k], y = D.ofs[k + 1]; if (y - x < 2) continue; g.moveTo(D.u[x] * olc - ox, D.v[x] * olc - oy); for (let i = x + 1; i < y; i++) g.lineTo(D.u[i] * olc - ox, D.v[i] * olc - oy); }
+      g.stroke();
+    }
+    if (D.secili !== undefined) { const k = D.secili, x = D.ofs[k], y = D.ofs[k + 1]; g.strokeStyle = R.ink; g.globalAlpha = 0.35; g.lineWidth = gen(D.sinif[k]) + 6; g.beginPath(); g.moveTo(D.u[x] * olc - ox, D.v[x] * olc - oy); for (let i = x + 1; i < y; i++) g.lineTo(D.u[i] * olc - ox, D.v[i] * olc - oy); g.stroke(); g.globalAlpha = 1; }
+    if (goster.otobus) {
+      const r = z >= 14 ? 5 : z >= 12 ? 3.5 : 2.4;
+      for (const o of D.otobus) { const x = o.u * olc - ox, y = o.v * olc - oy; if (x < 0 || y < 0 || x > w || y > h) continue; g.fillStyle = R.ink; g.strokeStyle = R.bg; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); if (z >= 15) { g.font = '600 11px system-ui,sans-serif'; g.fillText(o.h, x + 7, y + 4); } }
+    }
+    if (D.konum) { const x = D.konum[0] * olc - ox, y = D.konum[1] * olc - oy; g.fillStyle = '#0b6bcb'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); g.stroke(); }
+    if (z <= 14) { g.font = `600 ${z >= 13 ? 14 : 12}px system-ui,sans-serif`; g.textAlign = 'center'; for (const [ad, [la, lo]] of Object.entries(ILCE)) { const p = proje(la, lo), x = p[0] * olc - ox, y = p[1] * olc - oy; g.lineWidth = 4; g.strokeStyle = R.bg; g.strokeText(ad, x, y); g.fillStyle = R.ink; g.fillText(ad, x, y); } g.textAlign = 'start'; }
+  }
+});
+const katman = new Katman();
+
+function enYakin(ll) {
+  const z = map.getZoom(), olc = 256 * 2 ** z, p = proje(ll.lat, ll.lng), tol = 10 / olc;
+  let en = -1, ed = tol;
+  for (let k = 0; k < D.n; k++) {
+    if (D.sinif[k] >= 6 && (!goster.sokak || z < 13)) continue;
+    if (D.bx1[k] < p[0] - tol || D.bx0[k] > p[0] + tol || D.by1[k] < p[1] - tol || D.by0[k] > p[1] + tol) continue;
+    for (let i = D.ofs[k] + 1; i < D.ofs[k + 1]; i++) {
+      const ax = D.u[i - 1], ay = D.v[i - 1], dx = D.u[i] - ax, dy = D.v[i] - ay, L2 = dx * dx + dy * dy || 1e-30;
+      const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L2)), d = Math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy);
+      if (d < ed) { ed = d; en = k; }
+    }
+  }
+  return en;
+}
+
+function cizgi(seri, normal, gen, yuk) {
+  const s = seri.filter((x) => x !== null); if (!s.length) return '';
+  const tum = s.concat((normal || []).filter((x) => x !== null)), lo = Math.min(...tum) * 0.95, hi = Math.max(...tum) * 1.05 || 1, n = seri.length;
+  const x = (i) => n === 1 ? gen / 2 : 4 + i * (gen - 8) / (n - 1), y = (v) => yuk - 4 - (v - lo) / ((hi - lo) || 1) * (yuk - 8);
+  const p = (d) => d.map((v, i) => v === null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean).join(' ');
+  return `<svg width="${gen}" height="${yuk}" role="img" aria-label="Seyir">${normal ? `<polyline points="${p(normal)}" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.2"/>` : ''}<polyline points="${p(seri)}" fill="none" stroke="var(--acc)" stroke-width="2.2"/></svg>`;
+}
+
+map.on('click', async (e) => {
+  if (!D.u) return;
+  const k = enYakin(e.latlng);
+  if (k < 0) { D.secili = undefined; katman.ciz(); return; }
+  D.secili = k; katman.ciz();
+  const ad = D.ad[k] >= 0 ? D.adlar[D.ad[k]] : 'Adsız yol', sb = D.serbest?.[k], h = hizlar()?.[k], o = oran(h, sb);
+  const durum = h === 254 ? 'Kapalı' : h === undefined || h === 255 ? 'Bu saatte ölçüm yok' : `${h} km/sa · ${yuzde(o * 100)} akış`;
+  const yuklu = D.turlar.filter((t) => D.tdoc.has(t.id));
+  const seri = yuklu.map((t) => { const v = D.tdoc.get(t.id).hiz[k]; return v >= 254 ? null : v; });
+  const pop = L.popup({maxWidth: 300}).setLatLng(e.latlng).setContent(`<div><b style="font-size:16px">${esc(ad)}</b><div class="k">${SINIF_AD[D.sinif[k]] || ''} · ${Math.round(D.uz[k])} m</div><div style="margin-top:6px;font-weight:600;color:${R[kova(o)]}">${esc(D.turlar[tur]?.saat || '')}: ${durum}</div><div class="k">Serbest akış: ${sb ? sb + ' km/sa' : 'bilinmiyor'}</div>${seri.filter((x) => x !== null).length > 1 ? `<div class="k" style="margin-top:6px">Yüklü saatlerde hız (km/sa)</div>${cizgi(seri, null, 260, 60)}<div class="k" style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(yuklu[0].saat)}</span><span>${esc(yuklu[yuklu.length - 1].saat)}</span></div>` : '<div class="k" style="margin-top:6px">Gün içi grafik için "Oynat"a bas, saatler yüklensin.</div>'}</div>`).openOn(map);
+});
+map.on('popupclose', () => { D.secili = undefined; katman.ciz(); });
+
+function adaGit(ai) {
+  let x0 = 2, x1 = -1, y0 = 2, y1 = -1, var_ = false;
+  for (let k = 0; k < D.n; k++) if (D.ad[k] === ai) { x0 = Math.min(x0, D.bx0[k]); x1 = Math.max(x1, D.bx1[k]); y0 = Math.min(y0, D.by0[k]); y1 = Math.max(y1, D.by1[k]); var_ = true; }
+  if (!var_) return;
+  map.fitBounds(L.latLngBounds(ters(x0, y1), ters(x1, y0)), {padding: [50, 50], maxZoom: 16});
+  document.querySelector('.harita-alan').scrollIntoView({block: 'start'});
+}
+
+async function turYukle(i) {
+  const t = D.turlar[i]; if (!t || D.tdoc.has(t.id)) return;
+  const d = await belge('t_' + t.id); if (!d) return;
+  D.tdoc.set(t.id, {...d, hiz: await ac(d.hiz)});
+}
+async function turSec(i) {
+  tur = i; $('kaydir').value = i; $('saat').textContent = D.turlar[i]?.saat || '--:--';
+  sonaKilitli = i === D.turlar.length - 1;
+  try { await turYukle(i); } catch (e) { $('durum').textContent = e.message; }
+  if (tur !== i) return;
+  katman.ciz(); map.closePopup(); ozetCiz();
+}
+
+function ozetCiz() {
+  const t = D.turlar[tur], d = D.tdoc.get(t?.id);
+  $('k-akis').textContent = yuzde(d?.akis); $('k-yogun').textContent = d?.yogun_pay == null ? '—' : '%' + d.yogun_pay.toFixed(1);
+  const il = Object.entries(d?.ilceler || {}).map(([ilce, v]) => ({ilce, ...v})).sort((a, b) => a.akis - b.akis);
+  const tb = $('t-ilce'); tb.replaceChildren();
+  for (const r of il) {
+    const tr = tb.insertRow(); tr.className = 'tik';
+    tr.insertCell().textContent = r.ilce;
+    const a = tr.insertCell(); a.className = 's'; a.textContent = yuzde(r.akis);
+    const c = tr.insertCell(); const dis = document.createElement('div'); dis.className = 'cubuk'; const ic = document.createElement('div'); ic.style.width = Math.min(100, r.akis) + '%'; ic.style.background = R[kova(r.akis / 100)]; dis.appendChild(ic); c.appendChild(dis);
+    const h = tr.insertCell(); h.className = 's'; h.textContent = Math.round(r.hiz) + ' km/sa';
+    tr.onclick = () => { map.setView(ILCE[r.ilce], 14); document.querySelector('.harita-alan').scrollIntoView({block: 'start'}); };
+  }
+  if (d) {
+    const hal = d.akis >= 85 ? 'büyük ölçüde akıcı' : d.akis >= 70 ? 'yer yer yavaş' : 'genel olarak sıkışık';
+    $('cumle').textContent = `${t.gun} ${t.saat}: şehir ${hal}, yollar serbest akışın ${yuzde(d.akis)}'inde.${il[0] ? ` En yavaş ilçe ${il[0].ilce} (${yuzde(il[0].akis)}).` : ''}`;
+  }
+  yollarCiz(); sehirCiz();
+}
+
+function yollarCiz() {
+  const hz = hizlar(), sb = D.serbest, tb = $('t-yol'); tb.replaceChildren();
+  if (!hz || !sb) return;
+  const top = new Map();
+  for (let k = 0; k < D.n; k++) {
+    if (D.sinif[k] > 4 || D.ad[k] < 0 || hz[k] >= 254) continue;
+    let t = top.get(D.ad[k]); if (!t) top.set(D.ad[k], t = {h: 0, s: 0, uz: 0, n: 0});
+    t.h += hz[k] * D.uz[k]; t.s += sb[k] * D.uz[k]; t.uz += D.uz[k]; t.n++;
+  }
+  const sat = [...top].filter(([, t]) => t.n >= 6 && t.uz > 300).map(([a, t]) => ({a, h: t.h / t.uz, s: t.s / t.uz, uz: t.uz})).map((r) => ({...r, o: Math.min(1, r.h / r.s)})).sort((p, q) => p.o - q.o).slice(0, 25);
+  for (const r of sat) {
+    const tr = tb.insertRow(); tr.className = 'tik';
+    tr.insertCell().textContent = D.adlar[r.a];
+    const a = tr.insertCell(); a.className = 's'; a.textContent = yuzde(r.o * 100); a.style.color = R[kova(r.o)]; a.style.fontWeight = 600;
+    tr.insertCell().textContent = Math.round(r.h); tr.cells[2].className = 's';
+    tr.insertCell().textContent = Math.round(r.s); tr.cells[3].className = 's';
+    tr.insertCell().textContent = (r.uz / 1000).toFixed(1) + ' km'; tr.cells[4].className = 's';
+    tr.onclick = () => adaGit(r.a);
+  }
+}
+
+const gS = $('g-sehir');
+function sehirCiz() {
+  const d = D.turlar.filter((t) => t.akis != null); if (!d.length) { gS.textContent = 'Henüz tur yok.'; return; }
+  const w = gS.clientWidth, h = 220, m = {t: 12, r: 12, b: 26, l: 40}, lo = Math.min(60, Math.min(...d.map((r) => r.akis)) - 5);
+  const x = (i) => m.l + (d.length === 1 ? 0 : i * (w - m.l - m.r) / (d.length - 1)), y = (v) => m.t + (100 - v) / (100 - lo) * (h - m.t - m.b);
+  const adim = Math.max(1, Math.ceil(d.length / Math.max(2, Math.floor(w / 64))));
+  let s = `<svg width="${w}" height="${h}" role="img" aria-label="Şehir geneli akış">`;
+  for (let v = Math.ceil(lo / 10) * 10; v <= 100; v += 10) s += `<line x1="${m.l}" x2="${w - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">%${v}</text>`;
+  d.forEach((r, i) => { if (i % adim === 0) s += `<text x="${x(i)}" y="${h - 6}" text-anchor="middle">${esc(r.saat)}</text>`; });
+  s += `<polyline points="${d.map((r, i) => x(i) + ',' + y(r.akis)).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.4"/>`;
+  const sec = D.turlar[tur]?.id;
+  d.forEach((r, i) => { s += `<circle cx="${x(i)}" cy="${y(r.akis)}" r="${r.id === sec ? 6 : 3}" fill="${r.id === sec ? 'var(--ink)' : 'var(--acc)'}"/>`; });
+  gS.innerHTML = s + '</svg><div class="ipucu" hidden></div>';
+  const ip = gS.querySelector('.ipucu'), svg = gS.querySelector('svg');
+  const idx = (e) => { const b = gS.getBoundingClientRect(); return Math.max(0, Math.min(d.length - 1, Math.round((e.clientX - b.left - m.l) / ((w - m.l - m.r) / Math.max(1, d.length - 1))))); };
+  svg.onpointermove = (e) => { const i = idx(e); ip.hidden = false; ip.textContent = `${d[i].gun} ${d[i].saat} · akış ${yuzde(d[i].akis)} · sıkışık %${(d[i].yogun ?? 0).toFixed(1)}`; ip.style.left = Math.min(w - 240, Math.max(0, x(i) - 90)) + 'px'; ip.style.top = Math.max(0, y(d[i].akis) - 42) + 'px'; };
+  svg.onpointerleave = () => { ip.hidden = true; };
+  svg.onclick = (e) => turSec(D.turlar.indexOf(d[idx(e)]));
+}
+new ResizeObserver(() => { if (D.turlar.length) sehirCiz(); }).observe(gS);
+
+function kartlar(el, belgeV, baslik) {
+  el.replaceChildren();
+  const ser = belgeV?.seriler || {};
+  if (!Object.keys(ser).length) { el.textContent = 'Bugün için ölçüm yok.'; return []; }
+  const gec = [];
+  for (const ad of Object.keys(ser).sort()) {
+    const l = ser[ad]; if (!l.length) continue;
+    const son = l[l.length - 1], fark = son.s - son.n; gec.push(fark);
+    const k = document.createElement('div');
+    k.innerHTML = `<h3>${esc(baslik(ad, belgeV.adlar?.[ad]))}</h3><div class="buyuk">${Math.round(son.s)} dk</div><div class="kucuk">${esc(son.t)} · normalde ${Math.round(son.n)} dk · trafiksiz ${Math.round(son.f)} dk${son.km ? ' · ' + son.km + ' km' : ''}</div><div class="kucuk" style="font-weight:600;color:${fark > 3 ? 'var(--bad)' : fark < -2 ? 'var(--ok)' : 'inherit'}">${fark >= 0 ? '+' : '−'}${Math.abs(fark).toFixed(0)} dk normale göre</div>${cizgi(l.map((p) => p.s), l.map((p) => p.n), 260, 54)}<div class="kucuk" style="display:flex;justify-content:space-between"><span>${esc(l[0].t)}</span><span>${esc(son.t)}</span></div>`;
+    el.appendChild(k);
+  }
+  return gec;
+}
+const rotaAd = (r) => r.split('_').map((p) => ({git: '(gidiş)', don: '(dönüş)', ev: 'Ev'}[p] || p.charAt(0).toLocaleUpperCase('tr') + p.slice(1))).join(' → ').replace(/ → \((gidiş|dönüş)\)/, ' ($1)');
+
+async function yenile(ilk) {
+  const [durum, serbest, rotalar, hatlar, otobus] = await Promise.all(['durum', ilk ? 'serbest' : null, 'rotalar', 'hatlar', 'otobus'].map((a) => a ? belge(a) : null));
+  if (serbest) { if (serbest.ag !== GOMULU.ag || serbest.kenar !== D.n) throw new Error('Yol ağı sürümü uyuşmuyor; HTML dosyasının yenisini al.'); D.serbest = await ac(serbest.serbest); $('serbest').textContent = serbest.kaynak; }
+  if (!durum) throw new Error('Henüz trafik verisi yok.');
+  const sinir = Date.now() - 26 * 3600e3;
+  const yeni = Object.entries(durum.turlar || {}).map(([id, v]) => ({id, gun: v.tarih, saat: id.slice(0, 2) + ':' + id.slice(2), akis: v.akis, yogun: v.yogun, zaman: new Date(`${v.tarih}T${id.slice(0, 2)}:${id.slice(2)}:00+03:00`).getTime()})).filter((t) => t.zaman > sinir).sort((a, b) => a.zaman - b.zaman);
+  for (const t of yeni) { const e = D.tdoc.get(t.id); if (e && e.tarih !== t.gun) D.tdoc.delete(t.id); }
+  const onceki = D.turlar[tur]?.id;
+  D.turlar = yeni; $('kaydir').max = Math.max(0, yeni.length - 1);
+  D.otobus = (otobus?.otobusler || []).map((o) => { const p = proje(o.e, o.b); return {h: o.h, u: p[0], v: p[1]}; });
+  $('k-otobus').textContent = D.otobus.length.toLocaleString('tr-TR');
+  const gec = kartlar($('rotalar'), rotalar, (a) => rotaAd(a));
+  kartlar($('hatlar'), hatlar, (a, ad) => `${a.replace('_gidis', ' gidiş').replace('_donus', ' dönüş')}${ad ? ' · ' + ad : ''}`);
+  $('k-rota').textContent = gec.length ? (() => { const o = gec.reduce((x, y) => x + y, 0) / gec.length; return (o >= 0 ? '+' : '−') + Math.abs(o).toFixed(1) + ' dk'; })() : '—';
+  $('durum').textContent = `Canlı · son tur ${durum.son_tarih} ${durum.son.slice(0, 2)}:${durum.son.slice(2)} · ${new Date().toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'})}'de yenilendi`;
+  $('durum').className = 'durum canli';
+  const hedef = sonaKilitli || onceki === undefined ? yeni.length - 1 : Math.max(0, yeni.findIndex((t) => t.id === onceki));
+  await turSec(hedef);
+}
+
+$('kaydir').oninput = (e) => turSec(+e.target.value);
+let oyna = null;
+$('oynat').onclick = async () => {
+  if (oyna) { clearTimeout(oyna); oyna = null; $('oynat').textContent = '▶ Oynat'; return; }
+  $('oynat').textContent = '❚❚ Durdur';
+  let i = tur >= D.turlar.length - 1 ? 0 : tur;
+  const adim = async () => { await turSec(i); if (++i >= D.turlar.length || !$('oynat').textContent.startsWith('❚')) { oyna = null; $('oynat').textContent = '▶ Oynat'; return; } oyna = setTimeout(adim, 700); };
+  oyna = setTimeout(adim, 0);
+};
+$('b-otobus').onclick = (e) => { goster.otobus = !goster.otobus; e.currentTarget.setAttribute('aria-pressed', goster.otobus); katman.ciz(); };
+$('b-sokak').onclick = (e) => { goster.sokak = !goster.sokak; e.currentTarget.setAttribute('aria-pressed', goster.sokak); katman.ciz(); };
+$('b-konum').onclick = () => {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition((p) => { D.konum = proje(p.coords.latitude, p.coords.longitude); map.setView([p.coords.latitude, p.coords.longitude], 15); katman.ciz(); }, () => { $('durum').textContent = 'Konum alınamadı'; }, {enableHighAccuracy: true, timeout: 10000});
+};
+$('ara').oninput = (e) => {
+  const q = e.target.value.trim().toLocaleLowerCase('tr'), kut = $('sonuc');
+  if (q.length < 2) { kut.style.display = 'none'; return; }
+  const bul = []; for (let i = 0; i < D.adlar.length && bul.length < 12; i++) if (D.adlar[i].toLocaleLowerCase('tr').includes(q)) bul.push(i);
+  kut.replaceChildren(...bul.map((i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = D.adlar[i]; b.onclick = () => { kut.style.display = 'none'; e.target.value = D.adlar[i]; adaGit(i); }; return b; }));
+  kut.style.display = bul.length ? 'block' : 'none';
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { R = renkOku(); katman.ciz(); });
+
+setTimeout(async () => {
+  yolHazirla(GOMULU.yol);
+  katman.addTo(map);
+  $('ortu').remove();
+  try { await yenile(true); } catch (e) { $('durum').textContent = 'Hata: ' + e.message; $('durum').className = 'durum'; }
+  setInterval(() => yenile(false).catch((e) => { $('durum').textContent = 'Yenilenemedi: ' + e.message; $('durum').className = 'durum'; }), 3 * 60 * 1000);
+}, 30);
+}
+</script>
+</body>
+</html>

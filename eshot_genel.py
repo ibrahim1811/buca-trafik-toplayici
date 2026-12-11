@@ -36,7 +36,7 @@ def grup(hatlar: list[str], an: datetime) -> list[str]:
 
 
 def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.hat_konumlari,
-          bekle_fn=time.sleep, aralik_sn: float = ARALIK_SN) -> list[dict]:
+          bekle_fn=time.sleep, aralik_sn: float = ARALIK_SN, tur_fn=None) -> list[dict]:
     turlar = []
     ardisik = engel = 0
     while simdi_fn() < bitis and engel < ENGEL_ESIGI:
@@ -70,6 +70,11 @@ def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.ha
             if kalan > 0:
                 bekle_fn(kalan)
         turlar.append(tur)
+        if tur_fn and tur["hatlar"]:
+            try:
+                tur_fn(tur)
+            except Exception as e:
+                log.warning(f"Tur sonrası işlem başarısız: {hata_metni(e)}")
         log.info(f"Tur: {tur.get('hata', 0)} hata, {len(tur['hatlar'])} hatta otobüs, {sum(len(h['o']) for h in tur['hatlar'].values())} konum")
     return turlar
 
@@ -118,7 +123,16 @@ def main() -> int:
     eshot.statik_indir(cfg.get("statik_guncelleme_gun", 7))
     hatlar = grup(tum_hatlar(), an)
     log.info(f"{len(hatlar)} hatlık grup ({', '.join(hatlar[:5])}…), {C.iso(bitis)}'e kadar")
-    turlar = topla(hatlar, bitis.timestamp())
+    tur_fn = None
+    if cfg.get("pano_yaz", True):
+        try:
+            from collector.firestore import Yukleyici
+            from collector.pano import KOL, otobus_belgesi
+            y = Yukleyici(cfg)
+            tur_fn = lambda tur: y.belge_yaz(KOL, "otobus", otobus_belgesi(tur, C.iso(C.simdi(cfg))))
+        except Exception as e:
+            log.warning(f"Firestore bağlanamadı, pano otobüsleri yazılmayacak: {hata_metni(e)}")
+    turlar = topla(hatlar, bitis.timestamp(), tur_fn=tur_fn)
     if turlar:
         kaydet(turlar, KLASOR, an.date().isoformat(), an.strftime("%H%M"))
     return 0
