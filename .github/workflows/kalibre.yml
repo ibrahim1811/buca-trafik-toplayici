@@ -1,7 +1,7 @@
 name: kalibre
 on:
   schedule:
-    - cron: "20 21 * * *"   # TR 00:20, bir önceki günü işler
+    - cron: "23 21 * * *"   # TR 00:20, bir önceki günü işler
   workflow_dispatch:
     inputs:
       tarih:
