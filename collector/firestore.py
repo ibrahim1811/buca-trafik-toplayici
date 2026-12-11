@@ -33,6 +33,19 @@ class Yukleyici:
         tarih, saat = kayit["ts"][:10], kayit["ts"][11:16].replace(":", "")
         self._gun(tarih).collection("tomtom").document(f"{saat}_{kayit['rota']}_{kayit.get('alternatif', 0)}").set(kayit)
 
+    def gun_tomtom_oku(self, tarih: str) -> list[dict]:
+        return [d.to_dict() for d in self._gun(tarih).collection("tomtom").stream()]
+
+    def kova_oku(self, anahtar: str) -> dict | None:
+        d = self.db.collection("trafik_kova").document(anahtar).get()
+        return d.to_dict() if d.exists else None
+
+    def kovalari_oku(self) -> dict:
+        return {d.id: d.to_dict() for d in self.db.collection("trafik_kova").stream()}
+
+    def kova_yaz(self, anahtar: str, doc: dict):
+        self.db.collection("trafik_kova").document(anahtar).set(doc)
+
     def araliklari_oku(self) -> dict:
         return {d.id: d.to_dict() for d in self.db.collection("trafik_aralik").stream()}
 
