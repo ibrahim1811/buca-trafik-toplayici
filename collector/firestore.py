@@ -59,6 +59,9 @@ class Yukleyici:
     def meta_yaz(self, alanlar: dict):
         self.db.collection("trafik_meta").document("oneri").set(alanlar, merge=True)
 
+    def belge_yaz(self, kol: str, anahtar: str, doc: dict):
+        self.db.collection(kol).document(anahtar).set(doc)
+
     def oneri_yaz(self, anahtar: str, doc: dict):
         self.db.collection("trafik_oneri").document(anahtar).set(doc)
 

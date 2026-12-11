@@ -49,4 +49,5 @@ jobs:
           if [ "$(TZ=Europe/Istanbul date +%H)" = "00" ] && [ "$(TZ=Europe/Istanbul date +%-M)" -lt 45 ]; then
             gh workflow run kalibre.yml --repo "${{ github.repository }}" --ref main
             gh workflow run oneri.yml --repo "${{ github.repository }}" --ref main
+            gh workflow run karo-gece.yml --repo "${{ github.repository }}" --ref main
           fi
