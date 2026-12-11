@@ -86,8 +86,9 @@ def main() -> int:
     p.add_argument("--guncelle", action="store_true", help="Hız tablosunu yeniden indir")
     args = p.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    import os
     from bulut import ayarlar
-    cfg = ayarlar()
+    cfg = ayarlar() if os.getenv("TOPLAYICI_CONFIG") or not C.CONFIG_YOLU.exists() else C.yukle()
     bas, bit = yer_coz(cfg, args.nereden), yer_coz(cfg, args.nereye)
     simdi = C.simdi(cfg)
     gun = date.fromisoformat(args.tarih) if args.tarih else simdi.date()
