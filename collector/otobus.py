@@ -1,5 +1,6 @@
 # Otobüs süresi = TomTom otobüs modunda hattın kendi güzergahındaki yol süresi + durak sayısı × durak kaybı × durma olasılığı.
 import logging
+import time
 from datetime import datetime
 
 from . import config as C
@@ -10,6 +11,7 @@ log = logging.getLogger("toplayici")
 
 ROUTING = "https://api.tomtom.com/routing/1/calculateRoute/{a}:{b}/json"
 DESTEK_NOKTA = 150
+ISTEK_ARASI_SN = 0.5
 DURAK_ESLESME_M = 35
 AYNI_DURAK_M = 80
 BINIS_MAKS_M = 800
@@ -254,7 +256,9 @@ def tur(cfg: dict, sayac, hazir: list[dict], an: datetime, kalibrasyonlar: dict 
     from .http import hata_metni
     from .tomtom import AnahtarYok, KotaHatasi
     kayitlar = []
-    for hy in hazir:
+    for i, hy in enumerate(hazir):
+        if i:
+            time.sleep(ISTEK_ARASI_SN)
         try:
             ozet, progress = sorgula(sayac, hy)
             kayitlar.append(kayit(hy, an, ozet, progress, cfg["esikler"], (kalibrasyonlar or {}).get(hy["id"])))

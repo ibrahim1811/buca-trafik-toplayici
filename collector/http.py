@@ -8,6 +8,7 @@ log = logging.getLogger("toplayici")
 
 ZAMAN_ASIMI = 10
 BEKLEMELER = (2, 5)
+LIMIT_BEKLEMELER = (1, 3, 8)
 UA = "BucaTrafikToplayici/1.0"
 
 
@@ -31,6 +32,11 @@ def istek(method: str, url: str, *, oturum: requests.Session | None = None, **kw
     for deneme in range(len(BEKLEMELER) + 1):
         try:
             yanit = yapan.request(method, url, **kw)
+            for bekle in LIMIT_BEKLEMELER:
+                if yanit.status_code != 429:
+                    break
+                time.sleep(bekle)
+                yanit = yapan.request(method, url, **kw)
             if yanit.status_code == 429:
                 raise LimitHatasi("HTTP 429")
             if yanit.status_code >= 500:
