@@ -31,7 +31,14 @@ class Yukleyici:
 
     def tomtom_yaz(self, kayit: dict):
         tarih, saat = kayit["ts"][:10], kayit["ts"][11:16].replace(":", "")
-        self._gun(tarih).collection("tomtom").document(f"{saat}_{kayit['rota']}").set(kayit)
+        self._gun(tarih).collection("tomtom").document(f"{saat}_{kayit['rota']}_{kayit.get('alternatif', 0)}").set(kayit)
+
+    def yollar_oku(self) -> dict:
+        return {d.id: (d.to_dict() or {}).get("yollar", {}) for d in self.db.collection("trafik_yollar").stream()}
+
+    def yollar_yaz(self, yollar: dict):
+        for rota, y in yollar.items():
+            self.db.collection("trafik_yollar").document(rota).set({"yollar": y})
 
     def hat_yaz(self, kayit: dict):
         tarih, saat = kayit["ts"][:10], kayit["ts"][11:16].replace(":", "")

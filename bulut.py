@@ -8,7 +8,7 @@ import time
 from datetime import timedelta
 
 from collector import config as C
-from collector import eshot, otobus, tomtom
+from collector import eshot, otobus, tomtom, yerler, yol
 from collector.firestore import FirestoreSayacDeposu, Yukleyici
 from collector.http import LimitHatasi, hata_metni
 from collector.zamanlama import calisma_saatinde, sonraki_hizali
@@ -47,22 +47,19 @@ def eshot_turu(cfg: dict, ts: str) -> tuple[dict, dict, list]:
     return konumlar, duraklar, kayitlar
 
 
-def tomtom_turu(cfg: dict, sayac: tomtom.Sayac, ts: str) -> list:
+def tomtom_turu(cfg: dict, sayac: tomtom.Sayac, ts: str, yollar: dict) -> list:
     tomtom.tur_baslat()
     kayitlar = []
-    konumlar = cfg["konumlar"]
     rotalar = []
-    for rota in [r for r in cfg["rotalar"] if r.get("aktif", True)]:
-        a, b = konumlar.get(rota["baslangic"]), konumlar.get(rota["bitis"])
-        if not a or not b or a.get("enlem") is None or b.get("enlem") is None:
+    for rota in yerler.araba_rotalari(cfg):
+        if rota["a"]["enlem"] is None or rota["b"]["enlem"] is None:
             log.warning(f"{rota['id']}: koordinat eksik, atlandı")
             continue
         rotalar.append(rota)
     for i, rota in enumerate(rotalar):
-        a, b = konumlar[rota["baslangic"]], konumlar[rota["bitis"]]
         try:
-            ozet, _ = tomtom.rota_sorgula(sayac, a, b)
-            kayitlar.append(tomtom.rota_kaydi(rota["id"], ts, ozet, cfg["esikler"]))
+            alternatifler = tomtom.rota_alternatifleri(sayac, rota["a"], rota["b"])
+            kayitlar += yol.araba_kayitlari(rota, ts, alternatifler, cfg["esikler"], yollar)
         except LimitHatasi:
             kayitlar += [{"ts": ts, "rota": r["id"], "hata": "limit"} for r in rotalar[i:]]
             sayac.tur_birakildi()
@@ -104,6 +101,11 @@ def main():
 
     yukleyici = Yukleyici(cfg)
     sayac = tomtom.Sayac(cfg, FirestoreSayacDeposu(yukleyici.db))
+    try:
+        yollar = yukleyici.yollar_oku()
+    except Exception as e:
+        yollar = {}
+        log.warning(f"Yol listesi okunamadı: {hata_metni(e)}")
 
     try:
         statik_kontrol(cfg, yukleyici)
@@ -144,10 +146,11 @@ def main():
             break
         if an >= tomtom_slot:
             ts = C.iso(tomtom_slot)
-            kayitlar = tomtom_turu(cfg, sayac, ts)
+            kayitlar = tomtom_turu(cfg, sayac, ts, yollar)
             for k in kayitlar:
                 guvenli("tomtom", yukleyici.tomtom_yaz, k)
-            guvenli("özet", yukleyici.ozet_guncelle, ts[:10], kayitlar, [])
+            guvenli("yollar", yukleyici.yollar_yaz, yollar)
+            guvenli("özet", yukleyici.ozet_guncelle, ts[:10], [k for k in kayitlar if k.get("alternatif", 0) == 0], [])
             log.info("Araç: " + ", ".join(f"{k['rota']} {round(k['su_an_sn'] / 60)} dk" if "su_an_sn" in k else f"{k['rota']} HATA" for k in kayitlar))
             tomtom_slot = sonraki_hizali(an, cfg["tomtom_aralik_dk"])
         if an >= otobus_slot:

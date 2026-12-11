@@ -35,23 +35,26 @@ def test_tur_limitte_kesilir(monkeypatch):
     assert s.birakma == 1
 
 
+CFG_ARABA = {
+    "konumlar": {"ev": {"enlem": 1, "boylam": 1}},
+    "yerler": [{"id": "x", "enlem": 2, "boylam": 2, "araba": True}, {"id": "z", "enlem": None, "boylam": None, "araba": True}],
+    "esikler": {},
+}
+
+
 def test_tomtom_turu_limitte_kesilir(monkeypatch):
     cagri = []
 
-    def rota_sorgula(sayac, a, b):
+    def alternatifler(sayac, a, b):
         cagri.append(1)
         raise http.LimitHatasi("HTTP 429")
 
-    monkeypatch.setattr(tomtom, "rota_sorgula", rota_sorgula)
-    cfg = {
-        "konumlar": {"x": {"enlem": 1, "boylam": 1}, "y": {"enlem": 2, "boylam": 2}},
-        "rotalar": [{"id": "xy", "baslangic": "x", "bitis": "y"}, {"id": "yx", "baslangic": "y", "bitis": "x"}],
-        "esikler": {},
-    }
+    monkeypatch.setattr(tomtom, "rota_alternatifleri", alternatifler)
     s = Sayac()
-    kayitlar = bulut.tomtom_turu(cfg, s, "ts")
+    kayitlar = bulut.tomtom_turu(CFG_ARABA, s, "ts", {})
     assert len(cagri) == 1
-    assert [k["hata"] for k in kayitlar] == ["limit", "limit"]
+    assert [k["rota"] for k in kayitlar] == ["x_git", "x_don"]
+    assert all(k["hata"] == "limit" for k in kayitlar)
     assert s.birakma == 1
 
 
@@ -78,14 +81,9 @@ def test_gece_istek_yok(monkeypatch):
 
 
 def test_koordinatsiz_rota_limit_sayilmaz(monkeypatch):
-    def rota_sorgula(sayac, a, b):
+    def alternatifler(sayac, a, b):
         raise http.LimitHatasi("HTTP 429")
 
-    monkeypatch.setattr(tomtom, "rota_sorgula", rota_sorgula)
-    cfg = {
-        "konumlar": {"x": {"enlem": 1, "boylam": 1}, "y": {"enlem": 2, "boylam": 2}, "z": {"enlem": None}},
-        "rotalar": [{"id": "xy", "baslangic": "x", "bitis": "y"}, {"id": "xz", "baslangic": "x", "bitis": "z"}],
-        "esikler": {},
-    }
-    kayitlar = bulut.tomtom_turu(cfg, Sayac(), "ts")
-    assert [k["rota"] for k in kayitlar] == ["xy"]
+    monkeypatch.setattr(tomtom, "rota_alternatifleri", alternatifler)
+    kayitlar = bulut.tomtom_turu(CFG_ARABA, Sayac(), "ts", {})
+    assert {k["rota"] for k in kayitlar} == {"x_git", "x_don"}

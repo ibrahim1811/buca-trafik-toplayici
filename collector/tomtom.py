@@ -215,6 +215,25 @@ def rota_sorgula(sayac: Sayac, a: dict, b: dict) -> tuple[dict, list]:
     return rota["summary"], noktalar
 
 
+def rota_alternatifleri(sayac: Sayac, a: dict, b: dict, depart_at: str = "now") -> list[dict]:
+    url = ROUTING.format(a=f"{a['enlem']},{a['boylam']}", b=f"{b['enlem']},{b['boylam']}")
+    veri = _get(sayac, url, {
+        "traffic": "true",
+        "travelMode": "car",
+        "routeType": "fastest",
+        "departAt": depart_at,
+        "computeTravelTimeFor": "all",
+        "maxAlternatives": 2,
+        "instructionsType": "text",
+        "language": "tr-TR",
+    })
+    return [{
+        "ozet": r["summary"],
+        "noktalar": [[p["latitude"], p["longitude"]] for leg in r.get("legs", []) for p in leg.get("points", [])],
+        "talimatlar": (r.get("guidance") or {}).get("instructions") or [],
+    } for r in veri.get("routes", [])]
+
+
 def rota_kaydi(rota_id: str, ts: str, ozet: dict, esikler: dict) -> dict:
     su_an = ozet.get("travelTimeInSeconds")
     trafiksiz = ozet.get("noTrafficTravelTimeInSeconds")
