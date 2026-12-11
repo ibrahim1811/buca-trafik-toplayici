@@ -1,6 +1,7 @@
 import json
 import logging
 import threading
+import time
 from urllib.parse import quote
 
 from . import config as C
@@ -14,6 +15,14 @@ ROUTING = "https://api.tomtom.com/routing/1/calculateRoute/{a}:{b}/json"
 GEOCODE = "https://api.tomtom.com/search/2/geocode/{q}.json"
 
 TUR_BIRAKMA_SINIRI = 3
+ISTEK_ARASI_SN = 0.5
+LIMIT_BEKLEMELER = (2, 5)
+RETRY_AFTER_UST = 30
+TUR_BUTCE_SN = 60
+
+_kapi_kilit = threading.Lock()
+_son_istek = 0.0
+_kalan_bekleme = TUR_BUTCE_SN
 
 TAM_ADRES_TIPLERI = {"Point Address", "Address Range", "POI"}
 
@@ -125,20 +134,47 @@ def _anahtar() -> str:
     return k
 
 
+def tur_baslat(butce_sn: float = TUR_BUTCE_SN) -> None:
+    global _kalan_bekleme
+    _kalan_bekleme = butce_sn
+
+
+def _aralik_bekle() -> None:
+    global _son_istek
+    fark = ISTEK_ARASI_SN - (time.monotonic() - _son_istek)
+    if fark > 0:
+        time.sleep(fark)
+    _son_istek = time.monotonic()
+
+
+def cagir(sayac: Sayac, method: str, url: str, **kw):
+    global _kalan_bekleme
+    with _kapi_kilit:
+        for deneme in range(len(LIMIT_BEKLEMELER) + 1):
+            izin, neden = sayac.izin_var_mi()
+            if not izin:
+                raise KotaHatasi(neden)
+            _aralik_bekle()
+            sayac.artir()
+            try:
+                yanit = istek(method, url, **kw)
+            except LimitHatasi as e:
+                if deneme == len(LIMIT_BEKLEMELER):
+                    raise
+                bekle = min(e.retry_after, RETRY_AFTER_UST) if e.retry_after else LIMIT_BEKLEMELER[deneme]
+                if bekle > _kalan_bekleme:
+                    raise LimitHatasi("429, tur bekleme bütçesi doldu") from e
+                _kalan_bekleme -= bekle
+                log.warning(f"TomTom 429, {bekle:g} sn sonra tekrar")
+                time.sleep(bekle)
+                continue
+            if yanit.status_code in (401, 403):
+                raise AnahtarYok(f"TomTom anahtarı reddedildi (HTTP {yanit.status_code})")
+            return yanit
+
+
 def _get(sayac: Sayac, url: str, params: dict):
-    izin, neden = sayac.izin_var_mi()
-    if not izin:
-        raise KotaHatasi(neden)
-    params = {**params, "key": _anahtar()}
-    sayac.artir()
-    try:
-        yanit = istek("GET", url, params=params)
-    except LimitHatasi:
-        sayac.bugun_durdur()
-        log.error("TomTom HTTP 429 döndü, bugün için TomTom sorguları durduruldu")
-        raise
-    if yanit.status_code in (401, 403):
-        raise AnahtarYok(f"TomTom anahtarı reddedildi (HTTP {yanit.status_code})")
+    yanit = cagir(sayac, "GET", url, params={**params, "key": _anahtar()})
     yanit.raise_for_status()
     return yanit.json()
 

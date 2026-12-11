@@ -1,6 +1,5 @@
 # Otobüs süresi = TomTom otobüs modunda hattın kendi güzergahındaki yol süresi + durak sayısı × durak kaybı × durma olasılığı.
 import logging
-import time
 from datetime import datetime
 
 from . import config as C
@@ -11,7 +10,6 @@ log = logging.getLogger("toplayici")
 
 ROUTING = "https://api.tomtom.com/routing/1/calculateRoute/{a}:{b}/json"
 DESTEK_NOKTA = 150
-ISTEK_ARASI_SN = 0.5
 DURAK_ESLESME_M = 35
 AYNI_DURAK_M = 80
 BINIS_MAKS_M = 800
@@ -126,14 +124,11 @@ def _ilerleme_sn(progress: list, konum_m: float) -> float:
 
 
 def sorgula(sayac, hy: dict) -> tuple[dict, list]:
-    from .tomtom import _anahtar, KotaHatasi
-    izin, neden = sayac.izin_var_mi()
-    if not izin:
-        raise KotaHatasi(neden)
+    from .tomtom import _anahtar, cagir
     destek = _seyrelt(hy["noktalar"], DESTEK_NOKTA)
     a, b = destek[0], destek[-1]
-    sayac.artir()
-    yanit = istek(
+    yanit = cagir(
+        sayac,
         "POST",
         ROUTING.format(a=f"{a[0]},{a[1]}", b=f"{b[0]},{b[1]}"),
         params=[
@@ -143,9 +138,6 @@ def sorgula(sayac, hy: dict) -> tuple[dict, list]:
         ],
         json={"supportingPoints": [{"latitude": e, "longitude": bo} for e, bo in destek]},
     )
-    if yanit.status_code in (401, 403):
-        from .tomtom import AnahtarYok
-        raise AnahtarYok(f"TomTom anahtarı reddedildi (HTTP {yanit.status_code})")
     if not yanit.ok:
         raise RuntimeError(f"TomTom HTTP {yanit.status_code}: {yanit.text[:200]}")
     rota = yanit.json()["routes"][0]
@@ -256,9 +248,7 @@ def tur(cfg: dict, sayac, hazir: list[dict], an: datetime, kalibrasyonlar: dict 
     from .http import hata_metni
     from .tomtom import AnahtarYok, KotaHatasi
     kayitlar = []
-    for i, hy in enumerate(hazir):
-        if i:
-            time.sleep(ISTEK_ARASI_SN)
+    for hy in hazir:
         try:
             ozet, progress = sorgula(sayac, hy)
             kayitlar.append(kayit(hy, an, ozet, progress, cfg["esikler"], (kalibrasyonlar or {}).get(hy["id"])))
