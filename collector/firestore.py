@@ -46,6 +46,12 @@ class Yukleyici:
     def kova_yaz(self, anahtar: str, doc: dict):
         self.db.collection("trafik_kova").document(anahtar).set(doc)
 
+    def profil_yaz(self, anahtar: str, doc: dict):
+        self.db.collection("trafik_profil").document(anahtar).set(doc)
+
+    def profil_oku_hepsi(self) -> dict[str, dict]:
+        return {d.id: d.to_dict() for d in self.db.collection("trafik_profil").stream()}
+
     def araliklari_oku(self) -> dict:
         return {d.id: d.to_dict() for d in self.db.collection("trafik_aralik").stream()}
 

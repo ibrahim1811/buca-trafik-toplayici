@@ -123,7 +123,7 @@ def _ilerleme_sn(progress: list, konum_m: float) -> float:
     return progress[-1]["travelTimeInSeconds"]
 
 
-def sorgula(sayac, hy: dict) -> tuple[dict, list]:
+def sorgula(sayac, hy: dict, depart_at: str = "now") -> tuple[dict, list]:
     from .tomtom import _anahtar, cagir
     destek = _seyrelt(hy["noktalar"], DESTEK_NOKTA)
     a, b = destek[0], destek[-1]
@@ -132,7 +132,7 @@ def sorgula(sayac, hy: dict) -> tuple[dict, list]:
         "POST",
         ROUTING.format(a=f"{a[0]},{a[1]}", b=f"{b[0]},{b[1]}"),
         params=[
-            ("key", _anahtar()), ("traffic", "true"), ("travelMode", "bus"), ("departAt", "now"),
+            ("key", _anahtar()), ("traffic", "true"), ("travelMode", "bus"), ("departAt", depart_at),
             ("computeTravelTimeFor", "all"),
             ("extendedRouteRepresentation", "travelTime"), ("extendedRouteRepresentation", "distance"),
         ],
