@@ -34,3 +34,12 @@ jobs:
           TARIH: ${{ github.event.inputs.tarih }}
         run: |
           if [ -n "$TARIH" ]; then python karo_gece.py --tarih "$TARIH"; else python karo_gece.py; fi
+      - name: Hat tabloları (tüm ESHOT hatları)
+        if: always()
+        env:
+          FIREBASE_KEY_JSON: ${{ secrets.FIREBASE_KEY_JSON }}
+          TOPLAYICI_CONFIG: ${{ secrets.TOPLAYICI_CONFIG }}
+          GH_TOKEN: ${{ github.token }}
+          TARIH: ${{ github.event.inputs.tarih }}
+        run: |
+          if [ -n "$TARIH" ]; then python hat_gece.py --tarih "$TARIH"; else python hat_gece.py; fi

@@ -11,7 +11,7 @@ from collector import ag, arsiv
 from collector import config as C
 
 log = logging.getLogger("toplayici")
-SUNUCULAR = ("https://overpass.kumi.systems/api/interpreter", "https://overpass-api.de/api/interpreter")
+SUNUCULAR = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
 SORGU = ('[out:json][timeout:300];way["highway"~"^(' + "|".join(ag.SINIF) + ')$"]({g},{b},{k},{d});(._;>;);out body qt;')
 KLASOR = C.KOK / "data" / "ag"
 PARCA = 8

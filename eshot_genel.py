@@ -1,0 +1,101 @@
+import argparse
+import gzip
+import json
+import logging
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from bulut import ayarlar
+from collector import arsiv, eshot
+from collector import config as C
+from collector.http import hata_metni
+from collector.zamanlama import calisma_saatinde, sonraki_hizali
+
+log = logging.getLogger("toplayici")
+KLASOR = C.KOK / "data" / "eshot_genel"
+ARALIK_SN = 1.5
+
+
+def tum_hatlar() -> list[str]:
+    return sorted({r["HAT_NO"].strip() for r in eshot.tablo("hatlar") if r.get("HAT_NO", "").strip()},
+                  key=lambda h: (len(h), h))
+
+
+def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.hat_konumlari,
+          bekle_fn=time.sleep, aralik_sn: float = ARALIK_SN) -> list[dict]:
+    turlar = []
+    while simdi_fn() < bitis:
+        tur = {"bas": int(simdi_fn()), "hatlar": {}}
+        for hat in hatlar:
+            if simdi_fn() >= bitis:
+                break
+            t0 = simdi_fn()
+            try:
+                otobusler, _ = konum_fn(hat)
+                if otobusler:
+                    tur["hatlar"][hat] = {"t": int(t0), "o": [[b["otobus_id"], round(b["enlem"], 5), round(b["boylam"], 5), b.get("yon")] for b in otobusler]}
+            except Exception as e:
+                log.debug(f"{hat}: {hata_metni(e)}")
+            kalan = aralik_sn - (simdi_fn() - t0)
+            if kalan > 0:
+                bekle_fn(kalan)
+        turlar.append(tur)
+        log.info(f"Tur: {len(tur['hatlar'])} hatta otobüs, {sum(len(h['o']) for h in tur['hatlar'].values())} konum")
+    return turlar
+
+
+def konum_kayitlari(turlar: list[dict], saat_dilimi: str) -> list[dict]:
+    tz = ZoneInfo(saat_dilimi)
+    sonuc = []
+    for tur in turlar:
+        for hat, h in tur["hatlar"].items():
+            sonuc.append({"hat": hat, "ts": datetime.fromtimestamp(h["t"], tz).isoformat(),
+                          "otobusler": [{"otobus_id": o[0], "enlem": o[1], "boylam": o[2], "yon": o[3]} for o in h["o"]]})
+    return sonuc
+
+
+def kaydet(turlar: list[dict], klasor: Path, tarih: str, hhmm: str) -> None:
+    klasor.mkdir(parents=True, exist_ok=True)
+    dosya = klasor / f"{hhmm}.json.gz"
+    dosya.write_bytes(gzip.compress(json.dumps(turlar, separators=(",", ":")).encode()))
+    arsiv.yukle(f"eshot-{tarih}", [dosya])
+
+
+def gunu_yukle(klasor: Path, tarih: str) -> list[dict]:
+    hedef = klasor / tarih
+    if not arsiv.indir(f"eshot-{tarih}", "*.json.gz", hedef):
+        return []
+    turlar = []
+    for f in sorted(hedef.glob("*.json.gz")):
+        turlar.extend(json.loads(gzip.decompress(f.read_bytes())))
+    return turlar
+
+
+def main() -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("--blok-dk", type=int, default=60)
+    args = p.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    cfg = ayarlar()
+    an = C.simdi(cfg)
+    bitis = sonraki_hizali(an, args.blok_dk) - timedelta(seconds=30)
+    if (bitis - an).total_seconds() < 10 * 60:
+        bitis += timedelta(minutes=args.blok_dk)
+    if not calisma_saatinde(an, cfg):
+        log.info("Çalışma saatleri dışında; bekleniyor")
+        time.sleep(max(0, (bitis - an).total_seconds()))
+        return 0
+    eshot.statik_indir(cfg.get("statik_guncelleme_gun", 7))
+    hatlar = tum_hatlar()
+    log.info(f"{len(hatlar)} hat, {C.iso(bitis)}'e kadar")
+    turlar = topla(hatlar, bitis.timestamp())
+    if turlar:
+        kaydet(turlar, KLASOR, an.date().isoformat(), an.strftime("%H%M"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
