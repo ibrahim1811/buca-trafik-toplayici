@@ -4,3 +4,4 @@ tzdata
 firebase-admin>=6.5
 numpy>=1.26
 mapbox-vector-tile>=2.0
+scipy>=1.11

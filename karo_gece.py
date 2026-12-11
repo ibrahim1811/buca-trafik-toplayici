@@ -1,13 +1,13 @@
 import argparse
 import logging
 import sys
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
 
 from bulut import ayarlar
-from collector import arsiv, ilce
+from collector import ag, arsiv, hiz, ilce
 from collector import config as C
 from collector.firestore import Yukleyici
 from collector.karo import HucreKaydi
@@ -35,6 +35,35 @@ def serbest_oku(yol: Path) -> tuple[np.ndarray | None, str]:
         return d["serbest"], str(d["tarih"])
 
 
+def hiz_tablosu(y, kayit: HucreKaydi, goruntuler: dict, tarih: str, guncelleme: str) -> None:
+    if not (KLASOR / "ag.npz").exists() and not arsiv.indir("ag-v1", "ag.npz", KLASOR):
+        log.warning("Yol ağı (ag-v1) yok, hız tablosu atlandı")
+        return
+    a = ag.yukle(KLASOR / "ag.npz")
+    eslesme = hiz.eslestir(a, np.array(kayit.enlem), np.array(kayit.boylam))
+    log.info(f"Hücre→kenar: {(eslesme >= 0).sum()}/{len(eslesme)} eşleşti, {len(np.unique(eslesme[eslesme >= 0]))} kenar")
+    tablo, tarihler = None, []
+    if arsiv.indir("hiz-guncel", "tablo.npz", KLASOR) and (KLASOR / "tablo.npz").exists():
+        with np.load(KLASOR / "tablo.npz") as d:
+            if d["tablo"].shape[0] == len(a.kenar_u):
+                tablo, tarihler = d["tablo"].copy(), d["tarihler"].tolist()
+    if tablo is None:
+        tablo = np.zeros((len(a.kenar_u), 7, hiz.DILIM), dtype=np.uint8)
+    gun = date.fromisoformat(tarih).isoweekday() - 1
+    if tarih not in tarihler:
+        hiz.tablo_guncelle(tablo, gun, goruntuler, eslesme)
+        tarihler = (tarihler + [tarih])[-120:]
+        with open(KLASOR / "tablo.npz", "wb") as f:
+            np.savez_compressed(f, tablo=tablo, tarihler=np.array(tarihler, dtype=str))
+        arsiv.yukle("hiz-guncel", [KLASOR / "tablo.npz"])
+    parcalar = hiz.parcalar(tablo, gun)
+    for i, p in enumerate(parcalar):
+        y.belge_yaz("trafik_hiz", f"{gun + 1}_{i}", {"gun": gun + 1, "parca": i, "toplam": len(parcalar), "veri": p,
+                                                       "kenar_sayisi": len(a.kenar_u), "dilim": hiz.DILIM, "ag": "ag-v1",
+                                                       "guncelleme": guncelleme})
+    log.info(f"Hız tablosu: gün {gun + 1}, {len(parcalar)} parça yazıldı")
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--tarih", help="İşlenecek gün YYYY-MM-DD; boşsa dün")
@@ -60,8 +89,11 @@ def main() -> int:
     else:
         serbest = np.concatenate([serbest, np.zeros(max(0, len(kayit) - len(serbest)), dtype=np.float32)])
     ozet = ilce.ozet(goruntuler, serbest, np.array(kayit.enlem), np.array(kayit.boylam))
-    Yukleyici(cfg).belge_yaz("trafik_ilce", tarih, {"tarih": tarih, "ilceler": ozet, "guncelleme": C.iso(C.simdi(cfg))})
+    y = Yukleyici(cfg)
+    guncelleme = C.iso(C.simdi(cfg))
+    y.belge_yaz("trafik_ilce", tarih, {"tarih": tarih, "ilceler": ozet, "guncelleme": guncelleme})
     log.info(f"İlçe özeti yazıldı: {len(ozet)} ilçe")
+    hiz_tablosu(y, kayit, goruntuler, tarih, guncelleme)
     return 0
 
 
