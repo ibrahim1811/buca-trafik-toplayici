@@ -15,6 +15,7 @@ ROUTING = "https://api.tomtom.com/routing/1/calculateRoute/{a}:{b}/json"
 GEOCODE = "https://api.tomtom.com/search/2/geocode/{q}.json"
 
 TUR_BIRAKMA_SINIRI = 3
+AYNI_OLAY_SN = 120
 ISTEK_ARASI_SN = 0.5
 LIMIT_BEKLEMELER = (2, 5)
 RETRY_AFTER_UST = 30
@@ -40,6 +41,7 @@ class Sayac:
         self.cfg = cfg
         self.depo = depo
         self._kilit = threading.Lock()
+        self._son_birakma = None
         self.veri = self._oku()
         self._depodan_yukle()
 
@@ -117,6 +119,10 @@ class Sayac:
     def tur_birakildi(self) -> None:
         with self._kilit:
             self._tazele()
+            an = time.monotonic()
+            if self._son_birakma is not None and an - self._son_birakma < AYNI_OLAY_SN:
+                return
+            self._son_birakma = an
             self.veri["birakilan"] += 1
             alanlar = {"birakilan": self.veri["birakilan"]}
             if self.veri["birakilan"] >= TUR_BIRAKMA_SINIRI:

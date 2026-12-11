@@ -36,6 +36,12 @@ class Yukleyici:
     def hat_yaz(self, kayit: dict):
         tarih, saat = kayit["ts"][:10], kayit["ts"][11:16].replace(":", "")
         self._gun(tarih).collection("hat_sure").document(f"{saat}_{kayit['id']}").set(kayit)
+        if "duraklar" in kayit:
+            self.db.collection("trafik_son").document(kayit["id"]).set(kayit)
+
+    def son_hat_oku(self, hat: str) -> list[dict]:
+        kol = self.db.collection("trafik_son")
+        return [d.to_dict() for d in (kol.document(f"{hat}_{y}").get() for y in ("gidis", "donus")) if d.exists]
 
     def eshot_yaz(self, ts: str, konumlar: dict, duraklar: dict):
         tarih, saat = ts[:10], ts[11:16].replace(":", "")
@@ -97,13 +103,17 @@ class Yukleyici:
         })
 
 
+SAYAC_ZAMAN_ASIMI = 10
+
+
 class FirestoreSayacDeposu:
     def __init__(self, db):
+        self.db = db
         self.kol = db.collection("trafik_sayac")
 
     def oku(self, gun: str, ay: str) -> dict:
-        g = self.kol.document(gun).get().to_dict() or {}
-        a = self.kol.document(ay).get().to_dict() or {}
+        g = self.kol.document(gun).get(retry=None, timeout=SAYAC_ZAMAN_ASIMI).to_dict() or {}
+        a = self.kol.document(ay).get(retry=None, timeout=SAYAC_ZAMAN_ASIMI).to_dict() or {}
         return {
             "gunluk": g.get("gunluk", 0),
             "aylik": a.get("aylik", 0),
@@ -112,8 +122,10 @@ class FirestoreSayacDeposu:
         }
 
     def artir(self, gun: str, ay: str) -> None:
-        self.kol.document(gun).set({"gunluk": firestore.Increment(1)}, merge=True)
-        self.kol.document(ay).set({"aylik": firestore.Increment(1)}, merge=True)
+        toplu = self.db.batch()
+        toplu.set(self.kol.document(gun), {"gunluk": firestore.Increment(1)}, merge=True)
+        toplu.set(self.kol.document(ay), {"aylik": firestore.Increment(1)}, merge=True)
+        toplu.commit(retry=None, timeout=SAYAC_ZAMAN_ASIMI)
 
     def yaz(self, gun: str, alanlar: dict) -> None:
         self.kol.document(gun).set(alanlar, merge=True)

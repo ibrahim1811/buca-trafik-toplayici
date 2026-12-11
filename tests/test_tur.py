@@ -75,3 +75,17 @@ def test_gece_istek_yok(monkeypatch):
     monkeypatch.setattr(bulut.sys, "argv", ["bulut.py"])
     assert bulut.main() == 0
     assert sum(uykular) > 20 * 60
+
+
+def test_koordinatsiz_rota_limit_sayilmaz(monkeypatch):
+    def rota_sorgula(sayac, a, b):
+        raise http.LimitHatasi("HTTP 429")
+
+    monkeypatch.setattr(tomtom, "rota_sorgula", rota_sorgula)
+    cfg = {
+        "konumlar": {"x": {"enlem": 1, "boylam": 1}, "y": {"enlem": 2, "boylam": 2}, "z": {"enlem": None}},
+        "rotalar": [{"id": "xy", "baslangic": "x", "bitis": "y"}, {"id": "xz", "baslangic": "x", "bitis": "z"}],
+        "esikler": {},
+    }
+    kayitlar = bulut.tomtom_turu(cfg, Sayac(), "ts")
+    assert [k["rota"] for k in kayitlar] == ["xy"]

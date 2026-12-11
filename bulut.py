@@ -51,12 +51,15 @@ def tomtom_turu(cfg: dict, sayac: tomtom.Sayac, ts: str) -> list:
     tomtom.tur_baslat()
     kayitlar = []
     konumlar = cfg["konumlar"]
-    rotalar = [r for r in cfg["rotalar"] if r.get("aktif", True)]
-    for i, rota in enumerate(rotalar):
+    rotalar = []
+    for rota in [r for r in cfg["rotalar"] if r.get("aktif", True)]:
         a, b = konumlar.get(rota["baslangic"]), konumlar.get(rota["bitis"])
         if not a or not b or a.get("enlem") is None or b.get("enlem") is None:
             log.warning(f"{rota['id']}: koordinat eksik, atlandı")
             continue
+        rotalar.append(rota)
+    for i, rota in enumerate(rotalar):
+        a, b = konumlar[rota["baslangic"]], konumlar[rota["bitis"]]
         try:
             ozet, _ = tomtom.rota_sorgula(sayac, a, b)
             kayitlar.append(tomtom.rota_kaydi(rota["id"], ts, ozet, cfg["esikler"]))

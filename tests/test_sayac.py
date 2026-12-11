@@ -54,11 +54,14 @@ def test_durdurulan_depodan_gelir(cfg):
     assert izin is False
 
 
-def test_tur_birakildi_ucuncude_durdurur(cfg):
+def test_tur_birakildi_ucuncude_durdurur(cfg, monkeypatch):
+    saat = {"t": 0.0}
+    monkeypatch.setattr(tomtom.time, "monotonic", lambda: saat["t"])
     depo = SahteDepo()
     s = tomtom.Sayac(cfg, depo)
-    s.tur_birakildi()
-    s.tur_birakildi()
+    for _ in range(2):
+        s.tur_birakildi()
+        saat["t"] += 1000
     assert s.izin_var_mi()[0] is True
     s.tur_birakildi()
     assert s.izin_var_mi()[0] is False
@@ -71,3 +74,73 @@ def test_depo_hatasi_yerele_duser(cfg):
     s.tur_birakildi()
     assert s.durum()["gunluk"] == 1
     assert C.SAYAC_YOLU.exists()
+
+
+def test_ayni_patlama_tek_birakma(cfg, monkeypatch):
+    saat = {"t": 100.0}
+    monkeypatch.setattr(tomtom.time, "monotonic", lambda: saat["t"])
+    s = tomtom.Sayac(cfg, SahteDepo())
+    s.tur_birakildi()
+    saat["t"] += 30
+    s.tur_birakildi()
+    assert s.durum()["birakilan"] == 1
+    saat["t"] += 600
+    s.tur_birakildi()
+    assert s.durum()["birakilan"] == 2
+
+
+class Belge:
+    def __init__(self, db, ad):
+        self.db, self.ad = db, ad
+
+    def get(self, **kw):
+        self.db.get_kw.append(kw)
+        v = self.db.veri.get(self.ad)
+        return type("S", (), {"to_dict": lambda _s: dict(v) if v else None})()
+
+    def set(self, alanlar, merge=False):
+        self.db.veri.setdefault(self.ad, {}).update(alanlar)
+
+
+class Toplu:
+    def __init__(self, db):
+        self.db, self.islemler = db, []
+
+    def set(self, belge, alanlar, merge=False):
+        self.islemler.append((belge, alanlar))
+
+    def commit(self, **kw):
+        if self.db.patla:
+            raise RuntimeError("commit")
+        self.db.commitler += 1
+        for b, a in self.islemler:
+            for k, v in a.items():
+                eski = self.db.veri.setdefault(b.ad, {}).get(k, 0)
+                self.db.veri[b.ad][k] = eski + 1 if v.__class__.__name__ == "Increment" else v
+
+
+class SahteDb:
+    def __init__(self, patla=False):
+        self.veri, self.get_kw, self.commitler, self.patla = {}, [], 0, patla
+
+    def collection(self, ad):
+        return type("K", (), {"document": lambda _k, ad2: Belge(self, ad2)})()
+
+    def batch(self):
+        return Toplu(self)
+
+
+def test_firestore_artir_tek_commit():
+    from collector.firestore import FirestoreSayacDeposu
+    db = SahteDb()
+    d = FirestoreSayacDeposu(db)
+    d.artir("2026-12-11", "2026-12")
+    assert db.commitler == 1
+    assert db.veri["2026-12-11"]["gunluk"] == 1 and db.veri["2026-12"]["aylik"] == 1
+
+
+def test_firestore_oku_zaman_asimli():
+    from collector.firestore import FirestoreSayacDeposu
+    db = SahteDb()
+    FirestoreSayacDeposu(db).oku("2026-12-11", "2026-12")
+    assert db.get_kw and all(kw.get("timeout") for kw in db.get_kw)

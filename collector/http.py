@@ -1,4 +1,5 @@
 import logging
+import math
 import re
 import time
 
@@ -23,9 +24,10 @@ class LimitHatasi(Exception):
 
 def retry_after(yanit) -> float | None:
     try:
-        return float(yanit.headers.get("Retry-After"))
+        sn = float(yanit.headers.get("Retry-After"))
     except (TypeError, ValueError):
         return None
+    return sn if math.isfinite(sn) and sn > 0 else None
 
 
 def maskele(metin: str) -> str:

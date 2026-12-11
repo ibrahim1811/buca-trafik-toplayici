@@ -68,6 +68,9 @@ durma_olasiligi: 07:00–09:30 ve 17:00–19:30 → 0,85 · 06:00–21:00 arası
 - `durak_sayisi`: Güzergaha 35 m'den yakın duraklar. Karşılıklı aynı isimli duraklar tek sayılır.
 - **Ev durağı:** `ev_duraklari` listesindeki bir durak güzergahtaysa o kullanılır, değilse eve en yakın durak (en fazla 800 m) seçilir. TomTom'un rota ilerleme bilgisiyle (`progress`) durağa kadar ve duraktan sonraki süre ayrılır.
 
+### Durak süreleri (`duraklar`)
+Her `hat_sure` kaydında hattın durakları sırayla: `{id, ad, m, su_an, normal, trafiksiz}`. `m` hat başından metre, süreler hat başından o durağa birikimli saniye (kalibrasyon ve durak kaybı dahil). İki durak arası süre = `inis.su_an − binis.su_an`; `otobus.durak_arasi(kayit, binis, inis)` ve `python sure.py <hat> <binis> <inis>` bunu hesaplar.
+
 ### Kalibrasyon (ESHOT ile otomatik)
 
 TomTom bazı yerlerde sıkışıklığı az gösteriyor. Örneğin 875 dönüşünde 19:00'da Şirinyer → Buca Vergi Dairesi için model 7 dk diyor, gözlenen süre 10–12 dk. Bu yüzden tahmin gerçek otobüs hareketine göre düzeltilir:
@@ -151,6 +154,7 @@ Bulut toplayıcısı (`bulut.py`, GitHub Actions) Firestore'a yazar. Koleksiyon 
 | `trafik_statik/hatlar/liste/{hat}` | `hatlar_statik.json` içindeki hat; güzergah `guzergah_gidis` / `guzergah_donus` alanlarında **GeoPoint listesi** olarak (Firestore iç içe diziyi kabul etmiyor) |
 | `trafik_statik/duraklar` | `{duraklar: [...]}` |
 | `trafik_kalibrasyon/{hat}_{yon}` | Bölüm × saat dilimi kalibrasyon çarpanları |
+| `trafik_son/{hat}_{yon}` | O hat-yönün en son `hat_sure` kaydı (tek okumayla güncel durum) |
 | `trafik_sayac/{YYYY-MM-DD}` | `{gunluk, birakilan, durdurulan}` — gerçek gönderilen TomTom istekleri; 3. tur bırakmada `durdurulan: true` |
 | `trafik_sayac/{YYYY-MM}` | `{aylik}` |
 | `trafik_statik/meta` | `{hatlar, guncelleme}`; statik veri 7 günde bir yenilenir |

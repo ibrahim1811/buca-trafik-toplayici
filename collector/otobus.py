@@ -240,7 +240,50 @@ def kayit(hy: dict, an: datetime, ozet: dict, progress: list, esikler: dict, kal
         "oran": oran,
         "seviye": hesap.seviye(oran, esikler),
         "ev_duragi": ev_duragi,
+        "duraklar": [
+            {
+                "id": d["durak_id"], "ad": d["ad"], "m": d["konum_m"],
+                "su_an": round(_sure(hy, parcalar, 0, d["konum_m"], 1.0, kayip, True)),
+                "normal": round(_sure(hy, parcalar, 0, d["konum_m"], olcekler["normal_sn"], kayip, True)),
+                "trafiksiz": round(_sure(hy, parcalar, 0, d["konum_m"], olcekler["trafiksiz_sn"], kayip, True)),
+            }
+            for d in hy["duraklar"]
+        ],
         "ham": ozet,
+    }
+
+
+_KATLA = str.maketrans("İIıŞşĞğÜüÖöÇç", "iiissgguuoocc")
+
+
+def _katla(metin: str) -> str:
+    return " ".join(str(metin).translate(_KATLA).lower().split())
+
+
+def _eslesir(durak: dict, aranan) -> bool:
+    if isinstance(aranan, int) or str(aranan).isdigit():
+        return int(aranan) == int(durak["id"])
+    return _katla(aranan) in _katla(durak["ad"])
+
+
+def durak_arasi(kayit: dict, binis, inis) -> dict | None:
+    duraklar = kayit.get("duraklar") or []
+    en_iyi = None
+    for i, b in enumerate(duraklar):
+        if not _eslesir(b, binis):
+            continue
+        for j in range(i + 1, len(duraklar)):
+            if _eslesir(duraklar[j], inis):
+                if en_iyi is None or j - i < en_iyi[1] - en_iyi[0]:
+                    en_iyi = (i, j)
+                break
+    if en_iyi is None:
+        return None
+    b, n = duraklar[en_iyi[0]], duraklar[en_iyi[1]]
+    return {
+        "hat": kayit["hat"], "yon": kayit["yon"], "ad": kayit.get("ad"), "ts": kayit.get("ts"),
+        "binis": b, "inis": n, "durak": en_iyi[1] - en_iyi[0], "mesafe_m": n["m"] - b["m"],
+        **{f"{k}_sn": n[k] - b[k] for k in ("su_an", "normal", "trafiksiz")},
     }
 
 

@@ -135,3 +135,8 @@ def test_http_istek_429_hemen_firlatir(monkeypatch):
     with pytest.raises(http.LimitHatasi) as e:
         http.istek("GET", "u")
     assert len(cagri) == 1 and e.value.retry_after == 3
+
+
+@pytest.mark.parametrize("deger", ["-5", "nan", "inf", "0"])
+def test_retry_after_anlamsiz_none(deger):
+    assert http.retry_after(Yanit(429, {"Retry-After": deger})) is None
