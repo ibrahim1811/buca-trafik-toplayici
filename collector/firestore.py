@@ -95,3 +95,25 @@ class Yukleyici:
             "hatlar": sorted(hatlar_statik["hatlar"]),
             "guncelleme": datetime.now(timezone.utc),
         })
+
+
+class FirestoreSayacDeposu:
+    def __init__(self, db):
+        self.kol = db.collection("trafik_sayac")
+
+    def oku(self, gun: str, ay: str) -> dict:
+        g = self.kol.document(gun).get().to_dict() or {}
+        a = self.kol.document(ay).get().to_dict() or {}
+        return {
+            "gunluk": g.get("gunluk", 0),
+            "aylik": a.get("aylik", 0),
+            "birakilan": g.get("birakilan", 0),
+            "durdurulan": g.get("durdurulan", False),
+        }
+
+    def artir(self, gun: str, ay: str) -> None:
+        self.kol.document(gun).set({"gunluk": firestore.Increment(1)}, merge=True)
+        self.kol.document(ay).set({"aylik": firestore.Increment(1)}, merge=True)
+
+    def yaz(self, gun: str, alanlar: dict) -> None:
+        self.kol.document(gun).set(alanlar, merge=True)

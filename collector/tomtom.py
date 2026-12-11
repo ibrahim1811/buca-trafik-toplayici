@@ -13,6 +13,8 @@ log = logging.getLogger("toplayici")
 ROUTING = "https://api.tomtom.com/routing/1/calculateRoute/{a}:{b}/json"
 GEOCODE = "https://api.tomtom.com/search/2/geocode/{q}.json"
 
+TUR_BIRAKMA_SINIRI = 3
+
 TAM_ADRES_TIPLERI = {"Point Address", "Address Range", "POI"}
 
 
@@ -25,23 +27,46 @@ class AnahtarYok(Exception):
 
 
 class Sayac:
-    def __init__(self, cfg: dict):
+    def __init__(self, cfg: dict, depo=None):
         self.cfg = cfg
+        self.depo = depo
         self._kilit = threading.Lock()
         self.veri = self._oku()
+        self._depodan_yukle()
 
     def _oku(self) -> dict:
+        veri = {"gun": "", "gunluk": 0, "ay": "", "aylik": 0, "durdurulan_gun": None, "birakilan": 0}
         if C.SAYAC_YOLU.exists():
             try:
-                return json.loads(C.SAYAC_YOLU.read_text(encoding="utf-8"))
+                veri.update(json.loads(C.SAYAC_YOLU.read_text(encoding="utf-8")))
             except json.JSONDecodeError:
                 pass
-        return {"gun": "", "gunluk": 0, "ay": "", "aylik": 0, "durdurulan_gun": None}
+        return veri
+
+    def _depo_cagir(self, ad: str, *arg):
+        if self.depo is None:
+            return None
+        try:
+            return getattr(self.depo, ad)(*arg)
+        except Exception as e:
+            log.warning(f"Sayaç deposu ({ad}) kullanılamadı, yerel sayaç: {e}")
+            self.depo = None
+            return None
+
+    def _depodan_yukle(self) -> None:
+        with self._kilit:
+            self._tazele()
+            d = self._depo_cagir("oku", self.veri["gun"], self.veri["ay"])
+            if d:
+                self.veri["gunluk"] = int(d.get("gunluk", 0))
+                self.veri["aylik"] = int(d.get("aylik", 0))
+                self.veri["birakilan"] = int(d.get("birakilan", 0))
+                self.veri["durdurulan_gun"] = self.veri["gun"] if d.get("durdurulan") else None
 
     def _tazele(self) -> None:
         bugun = C.simdi(self.cfg).date().isoformat()
         if self.veri["gun"] != bugun:
-            self.veri["gun"], self.veri["gunluk"] = bugun, 0
+            self.veri["gun"], self.veri["gunluk"], self.veri["birakilan"] = bugun, 0, 0
         if self.veri["ay"] != bugun[:7]:
             self.veri["ay"], self.veri["aylik"] = bugun[:7], 0
 
@@ -55,7 +80,7 @@ class Sayac:
             self._tazele()
             v, cfg = self.veri, self.cfg
             if v.get("durdurulan_gun") == v["gun"]:
-                return False, "Bugün HTTP 429 alındı, TomTom yarına kadar durduruldu"
+                return False, "TomTom bugün için durduruldu (tekrarlanan 429)"
             gl, al = cfg.get("tomtom_gunluk_limit"), cfg.get("tomtom_aylik_limit")
             if gl and v["gunluk"] >= gl:
                 return False, f"Günlük TomTom limiti doldu ({v['gunluk']}/{gl})"
@@ -78,12 +103,19 @@ class Sayac:
             self.veri["gunluk"] += 1
             self.veri["aylik"] += 1
             json_yaz(C.SAYAC_YOLU, self.veri)
+            self._depo_cagir("artir", self.veri["gun"], self.veri["ay"])
 
-    def bugun_durdur(self) -> None:
+    def tur_birakildi(self) -> None:
         with self._kilit:
             self._tazele()
-            self.veri["durdurulan_gun"] = self.veri["gun"]
+            self.veri["birakilan"] += 1
+            alanlar = {"birakilan": self.veri["birakilan"]}
+            if self.veri["birakilan"] >= TUR_BIRAKMA_SINIRI:
+                self.veri["durdurulan_gun"] = self.veri["gun"]
+                alanlar["durdurulan"] = True
+                log.error(f"TomTom {TUR_BIRAKMA_SINIRI}. kez 429 ile tur bıraktı, bugün için durduruldu")
             json_yaz(C.SAYAC_YOLU, self.veri)
+            self._depo_cagir("yaz", self.veri["gun"], alanlar)
 
 
 def _anahtar() -> str:
