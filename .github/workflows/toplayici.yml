@@ -2,7 +2,7 @@ name: toplayici
 
 on:
   schedule:
-    # TR 06:00–23:59 (UTC+3). Her 10 dk tetiklenir, kuyrukta bekler; biri bitince sıradaki hemen başlar.
+    # Asıl tetikleyici zincir (her çalışma bir sonrakini kuyruğa atar); cron yalnızca zincir koparsa yedek.
     - cron: "3-59/10 3-20 * * *"
   workflow_dispatch:
     inputs:
@@ -14,11 +14,20 @@ concurrency:
   group: toplayici
   cancel-in-progress: false
 
+permissions:
+  actions: write
+  contents: read
+
 jobs:
   topla:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Sonraki çalışmayı kuyruğa al
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run toplayici.yml --repo "${{ github.repository }}" --ref main
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:

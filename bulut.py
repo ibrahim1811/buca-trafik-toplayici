@@ -9,8 +9,8 @@ from datetime import timedelta
 
 from collector import config as C
 from collector import eshot, otobus, tomtom
-from collector.firestore import Yukleyici
-from collector.http import hata_metni
+from collector.firestore import FirestoreSayacDeposu, Yukleyici
+from collector.http import LimitHatasi, hata_metni
 from collector.zamanlama import calisma_saatinde, sonraki_hizali
 
 log = logging.getLogger("toplayici")
@@ -48,9 +48,11 @@ def eshot_turu(cfg: dict, ts: str) -> tuple[dict, dict, list]:
 
 
 def tomtom_turu(cfg: dict, sayac: tomtom.Sayac, ts: str) -> list:
+    tomtom.tur_baslat()
     kayitlar = []
     konumlar = cfg["konumlar"]
-    for rota in [r for r in cfg["rotalar"] if r.get("aktif", True)]:
+    rotalar = [r for r in cfg["rotalar"] if r.get("aktif", True)]
+    for i, rota in enumerate(rotalar):
         a, b = konumlar.get(rota["baslangic"]), konumlar.get(rota["bitis"])
         if not a or not b or a.get("enlem") is None or b.get("enlem") is None:
             log.warning(f"{rota['id']}: koordinat eksik, atlandı")
@@ -58,6 +60,11 @@ def tomtom_turu(cfg: dict, sayac: tomtom.Sayac, ts: str) -> list:
         try:
             ozet, _ = tomtom.rota_sorgula(sayac, a, b)
             kayitlar.append(tomtom.rota_kaydi(rota["id"], ts, ozet, cfg["esikler"]))
+        except LimitHatasi:
+            kayitlar += [{"ts": ts, "rota": r["id"], "hata": "limit"} for r in rotalar[i:]]
+            sayac.tur_birakildi()
+            log.warning("TomTom 429: araç turu bırakıldı")
+            break
         except Exception as e:
             kayitlar.append({"ts": ts, "rota": rota["id"], "hata": hata_metni(e)})
             log.warning(f"TomTom {rota['id']}: {hata_metni(e)}")
@@ -81,14 +88,19 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     C.klasorleri_olustur()
     cfg = ayarlar()
-    yukleyici = Yukleyici(cfg)
-    sayac = tomtom.Sayac(cfg)
 
     an = C.simdi(cfg)
     bitis = sonraki_hizali(an, args.blok_dk) - timedelta(seconds=20)
     if (bitis - an).total_seconds() < args.en_az_dk * 60:
         bitis += timedelta(minutes=args.blok_dk)
+    if not calisma_saatinde(an, cfg):
+        log.info(f"Çalışma saatleri dışında, istek yok; {C.iso(bitis)} bekleniyor")
+        time.sleep(max(0, (bitis - an).total_seconds()))
+        return 0
     log.info(f"Toplama {C.iso(an)} — {C.iso(bitis)} arası")
+
+    yukleyici = Yukleyici(cfg)
+    sayac = tomtom.Sayac(cfg, FirestoreSayacDeposu(yukleyici.db))
 
     try:
         statik_kontrol(cfg, yukleyici)

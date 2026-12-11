@@ -151,6 +151,8 @@ Bulut toplayıcısı (`bulut.py`, GitHub Actions) Firestore'a yazar. Koleksiyon 
 | `trafik_statik/hatlar/liste/{hat}` | `hatlar_statik.json` içindeki hat; güzergah `guzergah_gidis` / `guzergah_donus` alanlarında **GeoPoint listesi** olarak (Firestore iç içe diziyi kabul etmiyor) |
 | `trafik_statik/duraklar` | `{duraklar: [...]}` |
 | `trafik_kalibrasyon/{hat}_{yon}` | Bölüm × saat dilimi kalibrasyon çarpanları |
+| `trafik_sayac/{YYYY-MM-DD}` | `{gunluk, birakilan, durdurulan}` — gerçek gönderilen TomTom istekleri; 3. tur bırakmada `durdurulan: true` |
+| `trafik_sayac/{YYYY-MM}` | `{aylik}` |
 | `trafik_statik/meta` | `{hatlar, guncelleme}`; statik veri 7 günde bir yenilenir |
 
 ESHOT "Otobüsüm Nerede" sayfası GitHub IP'lerini engellediği için bulut verisinde `web` alanı yoktur. Android uygulamasının okuyabilmesi için `firestore.rules` dosyasına `trafik_gunler` ve `trafik_statik` için okuma izni eklenmeli.

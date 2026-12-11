@@ -245,13 +245,19 @@ def kayit(hy: dict, an: datetime, ozet: dict, progress: list, esikler: dict, kal
 
 
 def tur(cfg: dict, sayac, hazir: list[dict], an: datetime, kalibrasyonlar: dict | None = None) -> list[dict]:
-    from .http import hata_metni
-    from .tomtom import AnahtarYok, KotaHatasi
+    from .http import LimitHatasi, hata_metni
+    from .tomtom import AnahtarYok, KotaHatasi, tur_baslat
+    tur_baslat()
     kayitlar = []
-    for hy in hazir:
+    for i, hy in enumerate(hazir):
         try:
             ozet, progress = sorgula(sayac, hy)
             kayitlar.append(kayit(hy, an, ozet, progress, cfg["esikler"], (kalibrasyonlar or {}).get(hy["id"])))
+        except LimitHatasi:
+            kayitlar += [{"ts": C.iso(an), "hat": h["hat"], "yon": h["yon"], "id": h["id"], "hata": "limit"} for h in hazir[i:]]
+            sayac.tur_birakildi()
+            log.warning(f"TomTom 429: otobüs turu {hy['id']} noktasında bırakıldı")
+            break
         except (KotaHatasi, AnahtarYok) as e:
             log.warning(str(e))
             break
