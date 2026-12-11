@@ -41,15 +41,44 @@ def parca_indir(i: int, j: int, bbox: tuple) -> Path:
     raise RuntimeError(f"parça {i},{j} indirilemedi")
 
 
+def pbf_oku(yol: Path, bbox: tuple) -> list[dict]:
+    import osmium
+    g, k, b, d = bbox
+    dugumler: dict[int, tuple[float, float]] = {}
+    yollar: list[dict] = []
+
+    class Isleyici(osmium.SimpleHandler):
+        def way(self, w):
+            hw = w.tags.get("highway")
+            if hw not in ag.SINIF:
+                return
+            noktalar = []
+            for n in w.nodes:
+                if n.location.valid():
+                    noktalar.append((n.ref, n.location.lat, n.location.lon))
+            if not any(g <= la <= k and b <= lo <= d for _, la, lo in noktalar):
+                return
+            for ref, la, lo in noktalar:
+                dugumler[ref] = (la, lo)
+            yollar.append({"type": "way", "id": w.id, "nodes": [r for r, _, _ in noktalar], "tags": dict(w.tags)})
+
+    Isleyici().apply_file(str(yol), locations=True, idx="flex_mem")
+    return [{"type": "node", "id": i, "lat": la, "lon": lo} for i, (la, lo) in dugumler.items()] + yollar
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--yukle", action="store_true", help="ag.npz'yi ag-v1 release'ine yükle")
+    p.add_argument("--pbf", help="Overpass yerine yerel .osm.pbf dosyası (ör. Geofabrik turkey-latest)")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     KLASOR.mkdir(parents=True, exist_ok=True)
     from collector.karo import BBOX
     ogeler, gorulen = [], set()
-    for i in range(PARCA):
+    if args.pbf:
+        ogeler = pbf_oku(Path(args.pbf), BBOX)
+        gorulen = None
+    for i in range(PARCA if gorulen is not None else 0):
         for j in range(PARCA):
             for o in json.loads(parca_indir(i, j, BBOX).read_text(encoding="utf-8"))["elements"]:
                 if (o["type"], o["id"]) not in gorulen:

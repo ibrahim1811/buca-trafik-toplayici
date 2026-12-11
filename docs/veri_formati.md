@@ -180,3 +180,26 @@ ESHOT "Otobüsüm Nerede" sayfası GitHub IP'lerini engellediği için bulut ver
  en_iyi: {araba: [{saat, sure_sn, yol_id, etiket}], otobus: [{saat, sure_sn, ozet}]}}
 ```
 Kova 30 dk. `kaynak: "olcum"` = o gün×dilimde ≥3 kendi ölçümün medyanı; `"profil"` = TomTom ileri tarihli tahmin × öğrenilmiş oran. Otobüs `sure_sn` kapıdan kapıya (yürüme 1,2 m/sn × 1,3 + beklemeler + yolculuk). Gece `oneri.yml` (toplayıcı zinciri 00 saatinde tetikler) üretir.
+
+## Şehir geneli trafik (karo) — 2026-12
+
+### GitHub Releases (ham arşiv, Firebase'e yazılmaz)
+| Release | İçerik |
+|---|---|
+| `karo-hucreler` | `hucreler.npz` (hücre kaydı: `xy` [karo_x, karo_y, hx, hy], `enlem`, `boylam`, `tip` kodu, `tipler`; yalnız büyür), `bos.json` (yolsuz karolar), `serbest.npz` (hücre serbest hızı p90, son işlenen `tarih`) |
+| `karo-YYYY-MM-DD` | Her toplayıcı çalışmasının `HHMM.npz` dosyası; anahtar `tHHMM` → uint8 hız dizisi (hücre sırasıyla; 255 veri yok, 254 kapalı yol; kısa diziler sonu 255 ile doldurulur) |
+| `ag-v1` | `ag.npz` — OSM araç yol ağı (düğüm, kenar, uzunluk, maxspeed, sınıf, ad, tek yön, eşleme noktaları) |
+| `hiz-guncel` | `tablo.npz` (`tablo[kenar, gün 0-6, dilim 0-35]` uint8 km/s, 06:00'dan 30 dk; `tarihler`), `katsayi.npz` (8 yol sınıfı için TomTom/motor süre katsayısı) |
+| `eshot-YYYY-MM-DD` | Tüm hatların konumları `HHMM.json.gz`: `[{bas, hatlar: {hat: {t, o: [[otobus_id, enlem, boylam, yon]]}}}]` |
+| `hat-guncel` | `hatlar.json.gz` — tüm hat-yön tabloları (aşağıdaki `trafik_hat` belgelerinin hepsi) |
+
+### Firestore
+| Koleksiyon | İçerik |
+|---|---|
+| `trafik_ilce/{YYYY-MM-DD}` | `{tarih, guncelleme, ilceler: {Buca: {"08:15": {hiz, oran, n}}}}` — `oran` = ortalama hız / serbest hız (1 = akıcı) |
+| `trafik_hiz/{gun}_{parca}` | Gün (1=Pzt) için hız tablosu, zlib sıkıştırılmış `veri` (kenar × 36 uint8), `parca`/`toplam`, `kenar_sayisi`, `ag: "ag-v1"` |
+| `trafik_hat/{hat}_{yon}` | `{hat, yon, ad, duraklar: [{id, ad, m, enlem, boylam}], aralik: {"hi_08": sn}, bolum: {"hi_08": [durak arası sn | null]}, tarihler}` (`hi` hafta içi, `hs` hafta sonu) |
+| `trafik_sayac/{gün}` | `karo` alanı: o günkü karo isteği sayısı (sınır 45.000) |
+
+### Komut
+`python nasil.py <nereden> <nereye> [--tarih] [--saat] [--cikis] [--otobus]` — yer: `ev`, yer kimliği (`sirinyer`…), `enlem,boylam` ya da adres (TomTom arama).
