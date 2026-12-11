@@ -42,3 +42,17 @@ def test_yukleme_hatasi(monkeypatch):
     monkeypatch.setattr(arsiv.subprocess, "run", Calistir([(0, ""), (1, "boom")]))
     with pytest.raises(arsiv.ArsivHatasi):
         arsiv.yukle("t", [Path("a.npz")], repo="r/r")
+
+
+def test_gh_yoksa_arsiv_hatasi(monkeypatch):
+    def yok(*a, **k):
+        raise FileNotFoundError("gh")
+    monkeypatch.setattr(arsiv.subprocess, "run", yok)
+    with pytest.raises(arsiv.ArsivHatasi):
+        arsiv.indir("t", "*", Path("."), repo="r/r")
+
+
+def test_gevsek_not_found_hata_sayilir(monkeypatch):
+    monkeypatch.setattr(arsiv.subprocess, "run", Calistir([(1, "HTTP 502: upstream host not found")]))
+    with pytest.raises(arsiv.ArsivHatasi):
+        arsiv.var_mi("t", repo="r/r")

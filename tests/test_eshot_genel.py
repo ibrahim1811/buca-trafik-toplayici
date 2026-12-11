@@ -37,3 +37,18 @@ def test_kaydet_yukle(tmp_path, monkeypatch):
     eshot_genel.kaydet([{"hatlar": {}}], tmp_path, "2026-12-11", "0900")
     assert yuklenen[0][0] == "eshot-2026-12-11"
     assert json.loads(gzip.decompress(yuklenen[0][1][0].read_bytes())) == [{"hatlar": {}}]
+
+
+def test_ardisik_hatada_geri_cekilir():
+    saat, bekleyisler = [0.0], []
+
+    def bekle(sn):
+        bekleyisler.append(sn)
+        saat[0] += sn
+
+    def konum(hat):
+        saat[0] += 0.1
+        raise EshotHatasi("429")
+
+    eshot_genel.topla([str(i) for i in range(12)], bitis=30.0, simdi_fn=lambda: saat[0], konum_fn=konum, bekle_fn=bekle, aralik_sn=1.0)
+    assert eshot_genel.GERI_CEKILME_SN in bekleyisler

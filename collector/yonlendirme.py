@@ -29,6 +29,8 @@ class _Onbellek:
         dolu = tablo.reshape(len(tablo), -1)
         varsayilan = a.maxspeed.astype(np.float32) * np.array([hiz.SINIF_KATSAYI[s] for s in range(8)], dtype=np.float32)[a.sinif]
         self.serbest = np.maximum(dolu.max(axis=1).astype(np.float32), varsayilan)
+        en_hizli = max(float(self.serbest.max()) if len(self.serbest) else 0.0, float(tablo.max()) if tablo.size else 0.0, 130.0)
+        self.vmax_ms = en_hizli / float(self.katsayi.min()) / 3.6
         self.serbest_sure = (a.uzunluk / (self.serbest / 3.6)).astype(float).tolist()
         self.hizlar: dict = {}
 
@@ -73,7 +75,7 @@ def rota(a: Ag, tablo: np.ndarray, bas: tuple, bit: tuple, kalkis: datetime, ama
     sn0 = kalkis.hour * 3600 + kalkis.minute * 60 + kalkis.second
     tx, ty = o.x[t], o.y[t]
     kisa = amac == "kisa"
-    hv = 1.0 if kisa else 1 / VMAX_MS
+    hv = 1.0 if kisa else 1 / o.vmax_ms
 
     def h(n):
         return math.hypot(o.x[n] - tx, o.y[n] - ty) * hv

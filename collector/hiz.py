@@ -21,7 +21,7 @@ def _xy(enlem, boylam) -> np.ndarray:
     return np.column_stack([np.asarray(enlem) * ENLEM_M, np.asarray(boylam) * BOYLAM_M])
 
 
-def eslestir(a: Ag, enlem: np.ndarray, boylam: np.ndarray, maks_m: float = 20) -> np.ndarray:
+def eslestir(a: Ag, enlem: np.ndarray, boylam: np.ndarray, maks_m: float = 25) -> np.ndarray:
     agac = cKDTree(_xy(a.nokta_enlem, a.nokta_boylam))
     uzak, i = agac.query(_xy(enlem, boylam), distance_upper_bound=maks_m)
     sonuc = np.full(len(enlem), -1, dtype=np.int32)

@@ -57,7 +57,13 @@ def ornekle(pbf: bytes | None, x: int, y: int, z: int = Z) -> list[tuple]:
     sonuc = {}
     for f in katman.get("features", []):
         p = f.get("properties", {})
-        hiz = KAPALI if p.get("road_closure") else max(0, min(253, round(float(p.get("traffic_level") or 0))))
+        seviye = p.get("traffic_level")
+        if p.get("road_closure"):
+            hiz = KAPALI
+        elif seviye is None:
+            hiz = YOK
+        else:
+            hiz = max(0, min(253, round(float(seviye))))
         tip = p.get("road_type", "")
         for cizgi in _cizgiler(f["geometry"]):
             for (ax, ay), (bx, by) in zip(cizgi, cizgi[1:] or cizgi):
@@ -106,6 +112,16 @@ class HucreKaydi:
             np.savez_compressed(f, xy=xy, enlem=np.array(self.enlem, dtype=np.float64),
                                 boylam=np.array(self.boylam, dtype=np.float64),
                                 tip=np.array([kod[t] for t in self.tip], dtype=np.uint8), tipler=np.array(tipler, dtype=str))
+
+    @classmethod
+    def yukle_klasor(cls, klasor: Path) -> "HucreKaydi":
+        adaylar = []
+        for ad in ("hucreler.npz", "hucreler_yedek.npz"):
+            try:
+                adaylar.append(cls.yukle(Path(klasor) / ad))
+            except Exception as e:
+                log.warning(f"{ad} okunamadı: {e}")
+        return max(adaylar, key=len) if adaylar else cls()
 
     @classmethod
     def yukle(cls, yol: Path) -> "HucreKaydi":
@@ -159,8 +175,11 @@ class KaroOturumu:
         except arsiv.ArsivHatasi as e:
             log.warning(f"Karo hücre kaydı indirilemedi, karo kapalı: {e}")
             return False
-        self.kayit = HucreKaydi.yukle(self.klasor / "hucreler.npz")
+        self.kayit = HucreKaydi.yukle_klasor(self.klasor)
         bos = self.klasor / "bos.json"
+        if not len(self.kayit) and (bos.exists() or (self.klasor / "serbest.npz").exists()):
+            log.error("Release'te hücre kaydı yok ama diğer dosyalar var; indeks kaymasını önlemek için karo kapalı")
+            return False
         self.bos = {tuple(x) for x in json.loads(bos.read_text(encoding="utf-8"))} if bos.exists() else set()
         self.acik = True
         return True
@@ -186,7 +205,11 @@ class KaroOturumu:
             log.warning(f"Karo sayacı yazılamadı: {e}")
         ornekler = []
         for (x, y), pbf in veri.items():
-            o = ornekle(pbf, x, y) if pbf else []
+            try:
+                o = ornekle(pbf, x, y) if pbf else []
+            except Exception as e:
+                log.warning(f"Karo {x},{y} çözülemedi: {e}")
+                continue
             if pbf is not None and not o:
                 self.bos.add((x, y))
             ornekler.extend(o)
@@ -199,9 +222,11 @@ class KaroOturumu:
         if not self.acik or not self.goruntuler:
             return
         self.kayit.kaydet(self.klasor / "hucreler.npz")
+        self.kayit.kaydet(self.klasor / "hucreler_yedek.npz")
         (self.klasor / "bos.json").write_text(json.dumps(sorted(self.bos)), encoding="utf-8")
         try:
             arsiv.yukle("karo-hucreler", [self.klasor / "hucreler.npz", self.klasor / "bos.json"], self.repo)
+            arsiv.yukle("karo-hucreler", [self.klasor / "hucreler_yedek.npz"], self.repo)
             ilk = min(self.goruntuler)
             dosya = self.klasor / f"{ilk}.npz"
             with open(dosya, "wb") as f:

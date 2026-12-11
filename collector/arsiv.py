@@ -14,11 +14,14 @@ def _depo(repo: str | None) -> str:
 
 
 def _gh(*arg: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["gh", *arg], capture_output=True, text=True, timeout=600)
+    try:
+        return subprocess.run(["gh", *arg], capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise ArsivHatasi(f"gh çalıştırılamadı: {e}") from e
 
 
 def _yok_mu(sonuc: subprocess.CompletedProcess) -> bool:
-    return "not found" in (sonuc.stderr or "").lower()
+    return "release not found" in (sonuc.stderr or "").lower()
 
 
 def var_mi(tag: str, repo: str | None = None) -> bool:

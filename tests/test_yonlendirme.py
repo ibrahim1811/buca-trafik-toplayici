@@ -77,3 +77,10 @@ def test_sinif_suresi_ve_katsayi():
     k[6] = 2.0
     r2 = Y.rota(a, tablo, S, T, CUMA_08, "kisa", katsayi=k)
     assert abs(r2["sure_sn"] - 2 * r["sure_sn"]) <= 1
+
+
+def test_sezgisel_kabul_edilebilir_hiz():
+    a, tablo = _kur(kisa_hiz=200)
+    k = np.full(8, 0.5, dtype=np.float32)
+    o = Y.onbellek(a, tablo, k)
+    assert o.vmax_ms >= 200 / 0.5 / 3.6

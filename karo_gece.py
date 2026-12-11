@@ -107,7 +107,10 @@ def main() -> int:
     if not arsiv.indir("karo-hucreler", "*", KLASOR):
         log.warning("Hücre kaydı yok, çıkılıyor")
         return 0
-    kayit = HucreKaydi.yukle(KLASOR / "hucreler.npz")
+    kayit = HucreKaydi.yukle_klasor(KLASOR)
+    if not len(kayit):
+        log.error("Hücre kaydı boş/okunamadı, çıkılıyor")
+        return 1
     goruntuler = gunu_yukle(KLASOR, tarih)
     log.info(f"{tarih}: {len(goruntuler)} karo görüntüsü, {len(kayit)} hücre")
     if not goruntuler:

@@ -16,7 +16,9 @@ from collector.zamanlama import calisma_saatinde, sonraki_hizali
 
 log = logging.getLogger("toplayici")
 KLASOR = C.KOK / "data" / "eshot_genel"
-ARALIK_SN = 1.5
+ARALIK_SN = 2.0
+GERI_CEKILME_SN = 120
+HATA_ESIGI = 10
 
 
 def tum_hatlar() -> list[str]:
@@ -27,6 +29,7 @@ def tum_hatlar() -> list[str]:
 def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.hat_konumlari,
           bekle_fn=time.sleep, aralik_sn: float = ARALIK_SN) -> list[dict]:
     turlar = []
+    ardisik = 0
     while simdi_fn() < bitis:
         tur = {"bas": int(simdi_fn()), "hatlar": {}}
         for hat in hatlar:
@@ -35,15 +38,22 @@ def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.ha
             t0 = simdi_fn()
             try:
                 otobusler, _ = konum_fn(hat)
+                ardisik = 0
                 if otobusler:
                     tur["hatlar"][hat] = {"t": int(t0), "o": [[b["otobus_id"], round(b["enlem"], 5), round(b["boylam"], 5), b.get("yon")] for b in otobusler]}
             except Exception as e:
+                ardisik += 1
+                tur["hata"] = tur.get("hata", 0) + 1
                 log.debug(f"{hat}: {hata_metni(e)}")
+                if ardisik >= HATA_ESIGI:
+                    log.warning(f"İZTEK {ardisik} ardışık hata ({hata_metni(e)}); {GERI_CEKILME_SN} sn bekleniyor")
+                    bekle_fn(GERI_CEKILME_SN)
+                    ardisik = 0
             kalan = aralik_sn - (simdi_fn() - t0)
             if kalan > 0:
                 bekle_fn(kalan)
         turlar.append(tur)
-        log.info(f"Tur: {len(tur['hatlar'])} hatta otobüs, {sum(len(h['o']) for h in tur['hatlar'].values())} konum")
+        log.info(f"Tur: {tur.get('hata', 0)} hata, {len(tur['hatlar'])} hatta otobüs, {sum(len(h['o']) for h in tur['hatlar'].values())} konum")
     return turlar
 
 

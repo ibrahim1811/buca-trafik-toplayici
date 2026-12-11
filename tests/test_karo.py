@@ -86,7 +86,7 @@ def test_oturum_tur_ve_bitir(tmp_path, monkeypatch):
     assert o.bos == {(1, 1)} and depo.eklenen == [3]
     o.bitir("2026-12-11")
     assert yuklenen[0] == ("karo-hucreler", ["hucreler.npz", "bos.json"])
-    assert yuklenen[1] == ("karo-2026-12-11", ["0915.npz"])
+    assert yuklenen[2] == ("karo-2026-12-11", ["0915.npz"])
     g = np.load(tmp_path / "0915.npz")["t0915"]
     assert len(g) == len(o.kayit) and (g != 255).sum() > 500
 
@@ -104,3 +104,35 @@ def test_oturum_arsiv_hatasi_kapatir(tmp_path, monkeypatch):
         raise karo.arsiv.ArsivHatasi("ağ")
     monkeypatch.setattr(karo.arsiv, "indir", hata)
     assert not o.baslat("2026-12-11") and o.tur("0915", "k") == 0
+
+
+def test_kayit_kaybolursa_karo_kapanir(tmp_path, monkeypatch):
+    o, _ = _oturum(tmp_path, monkeypatch, SahteDepo())
+
+    def indir(tag, desen, hedef, repo=None):
+        (hedef / "bos.json").write_text("[]", encoding="utf-8")
+        return True
+    monkeypatch.setattr(karo.arsiv, "indir", indir)
+    assert not o.baslat("2026-12-11")
+
+
+def test_yedek_kayit_kullanilir(tmp_path):
+    k = karo.HucreKaydi()
+    k.ekle_veya_bul("1:2:3:4", 38.0, 27.0, "x")
+    k.kaydet(tmp_path / "hucreler_yedek.npz")
+    assert len(karo.HucreKaydi.yukle_klasor(tmp_path)) == 1
+
+
+def test_bitir_iki_kopya(tmp_path, monkeypatch):
+    o, yuklenen = _oturum(tmp_path, monkeypatch, SahteDepo(), hucre_var=False)
+    o.baslat("2026-12-11")
+    o.tur("0915", "k")
+    o.bitir("2026-12-11")
+    assert [y for y in yuklenen if y[0] == "karo-hucreler"] == [("karo-hucreler", ["hucreler.npz", "bos.json"]), ("karo-hucreler", ["hucreler_yedek.npz"])]
+
+
+def test_bozuk_karo_turu_bozmaz(tmp_path, monkeypatch):
+    o, _ = _oturum(tmp_path, monkeypatch, SahteDepo(), hucre_var=False)
+    monkeypatch.setattr(karo, "indir", lambda xy, fn, anahtar, paralel=8: {(4714, 3148): PBF, (1, 1): b"\xff\x00bozuk"})
+    o.baslat("2026-12-11")
+    assert o.tur("0915", "k") == 3 and (1, 1) not in o.bos

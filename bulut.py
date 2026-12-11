@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 from datetime import timedelta
 
@@ -134,7 +135,18 @@ def main():
     tomtom_slot = ilk_slot(cfg["tomtom_aralik_dk"])
     otobus_slot = ilk_slot(cfg["otobus_aralik_dk"])
     karo_oturum = karo.KaroOturumu(C.KOK / "data" / "karo_calisma", FirestoreSayacDeposu(yukleyici.db), cfg.get("karo_gunluk_limit", 45000))
-    karo_acik = cfg.get("karo_topla", True) and karo_oturum.baslat(an.date().isoformat())
+    try:
+        karo_acik = cfg.get("karo_topla", True) and karo_oturum.baslat(an.date().isoformat())
+    except Exception as e:
+        karo_acik = False
+        log.error(f"Karo oturumu başlatılamadı: {hata_metni(e)}")
+    karo_is = None
+
+    def karo_tur(hhmm):
+        try:
+            karo_oturum.tur(hhmm, os.environ["TOMTOM_API_KEY"])
+        except Exception as e:
+            log.error(f"Karo turu başarısız: {hata_metni(e)}")
     karo_slot = ilk_slot(cfg.get("karo_aralik_dk", 15)) if karo_acik else bitis
     eshot_slot = an.replace(second=0, microsecond=0)
     eshot_acik = cfg.get("eshot_canli", False) or cfg.get("kalibrasyon_topla", True)
@@ -164,10 +176,11 @@ def main():
             log.info("Otobüs: " + ", ".join(f"{k['id']} {round(k['otobus']['su_an_sn'] / 60)} dk (×{k['kalibrasyon']['carpan']})" if "otobus" in k else f"{k['id']} HATA" for k in kayitlar))
             otobus_slot = sonraki_hizali(an, cfg["otobus_aralik_dk"])
         if karo_acik and an >= karo_slot:
-            try:
-                karo_oturum.tur(karo_slot.strftime("%H%M"), os.environ["TOMTOM_API_KEY"])
-            except Exception as e:
-                log.error(f"Karo turu başarısız: {hata_metni(e)}")
+            if karo_is is None or not karo_is.is_alive():
+                karo_is = threading.Thread(target=karo_tur, args=(karo_slot.strftime("%H%M"),), daemon=True)
+                karo_is.start()
+            else:
+                log.warning("Önceki karo turu sürüyor, bu tur atlandı")
             karo_slot = sonraki_hizali(an, cfg.get("karo_aralik_dk", 15))
         if eshot_acik and an >= eshot_slot:
             ts = C.iso(eshot_slot)
@@ -180,7 +193,12 @@ def main():
             time.sleep(bekle)
 
     if karo_acik:
-        karo_oturum.bitir(an.date().isoformat())
+        if karo_is is not None:
+            karo_is.join(timeout=180)
+        if karo_is is None or not karo_is.is_alive():
+            karo_oturum.bitir(an.date().isoformat())
+        else:
+            log.error("Karo turu bitmedi, arşiv yüklenmedi")
     log.info(f"Bitti. TomTom bu çalışmada: {sayac.durum()['gunluk']} istek")
     return 0
 
