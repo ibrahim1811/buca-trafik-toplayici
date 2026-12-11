@@ -21,13 +21,8 @@ permissions:
 jobs:
   topla:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
-      - name: Sonraki çalışmayı kuyruğa al
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run toplayici.yml --repo "${{ github.repository }}" --ref main
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -41,3 +36,12 @@ jobs:
           FIREBASE_KEY_JSON: ${{ secrets.FIREBASE_KEY_JSON }}
           TOPLAYICI_CONFIG: ${{ secrets.TOPLAYICI_CONFIG }}
         run: python bulut.py --blok-dk "${{ github.event.inputs.blok_dk || '30' }}"
+      - name: Sonraki çalışmayı kuyruğa al
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASARISIZ: ${{ job.status != 'success' }}
+        run: |
+          if [ "$BASARISIZ" = "true" ]; then sleep 600; fi
+          gh workflow run toplayici.yml --repo "${{ github.repository }}" --ref main
