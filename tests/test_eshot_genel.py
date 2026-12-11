@@ -82,3 +82,28 @@ def test_geri_cekilme_bitisi_asmaz():
 
     eshot_genel.topla([str(i) for i in range(12)], bitis=12.0, simdi_fn=lambda: saat[0], konum_fn=konum, bekle_fn=bekle, aralik_sn=1.0)
     assert max(bekleyisler) <= 12.0
+
+
+def test_yetki_hatasinda_durur():
+    saat, cagri = [0.0], []
+
+    def konum(hat):
+        cagri.append(hat)
+        saat[0] += 0.1
+        raise EshotHatasi("İZTEK HTTP 401")
+
+    eshot_genel.topla([str(i) for i in range(20)], bitis=1000.0, simdi_fn=lambda: saat[0], konum_fn=konum,
+                      bekle_fn=lambda s: saat.__setitem__(0, saat[0] + s), aralik_sn=1.0)
+    assert len(cagri) == eshot_genel.ENGEL_ESIGI
+
+
+def test_grup_donusumlu():
+    from datetime import datetime
+    hatlar = [str(i) for i in range(100)]
+    g1 = eshot_genel.grup(hatlar, datetime(2026, 12, 11, 8))
+    g2 = eshot_genel.grup(hatlar, datetime(2026, 12, 11, 9))
+    assert len(g1) <= eshot_genel.GRUP_BOYU and not set(g1) & set(g2)
+    tum = set()
+    for s in range(24):
+        tum |= set(eshot_genel.grup(hatlar, datetime(2026, 12, 11, s)))
+    assert tum == set(hatlar)

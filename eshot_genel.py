@@ -16,7 +16,10 @@ from collector.zamanlama import calisma_saatinde, sonraki_hizali
 
 log = logging.getLogger("toplayici")
 KLASOR = C.KOK / "data" / "eshot_genel"
-ARALIK_SN = 2.0
+ARALIK_SN = 8.0
+GRUP_BOYU = 40
+ENGEL_ESIGI = 3
+ENGEL_KODLARI = ("HTTP 401", "HTTP 403", "HTTP 429")
 GERI_CEKILME_SN = 120
 HATA_ESIGI = 10
 
@@ -26,14 +29,20 @@ def tum_hatlar() -> list[str]:
                   key=lambda h: (len(h), h))
 
 
+def grup(hatlar: list[str], an: datetime) -> list[str]:
+    n = max(1, -(-len(hatlar) // GRUP_BOYU))
+    sira = (an.timetuple().tm_yday * 24 + an.hour) % n
+    return hatlar[sira::n]
+
+
 def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.hat_konumlari,
           bekle_fn=time.sleep, aralik_sn: float = ARALIK_SN) -> list[dict]:
     turlar = []
-    ardisik = 0
-    while simdi_fn() < bitis:
+    ardisik = engel = 0
+    while simdi_fn() < bitis and engel < ENGEL_ESIGI:
         tur = {"bas": int(simdi_fn()), "hatlar": {}}
         for hat in hatlar:
-            if simdi_fn() >= bitis:
+            if simdi_fn() >= bitis or engel >= ENGEL_ESIGI:
                 break
             t0 = simdi_fn()
             try:
@@ -44,6 +53,10 @@ def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.ha
             except Exception as e:
                 tur["hata"] = tur.get("hata", 0) + 1
                 log.debug(f"{hat}: {hata_metni(e)}")
+                if any(k in str(e) for k in ENGEL_KODLARI):
+                    engel += 1
+                    if engel >= ENGEL_ESIGI:
+                        log.error(f"İZTEK erişimi reddediyor ({hata_metni(e)}); ana toplayıcıyı korumak için bu blok durduruldu")
                 if isinstance(e, eshot.EshotHatasi):
                     ardisik = 0
                 else:
@@ -103,8 +116,8 @@ def main() -> int:
         time.sleep(max(0, (bitis - an).total_seconds()))
         return 0
     eshot.statik_indir(cfg.get("statik_guncelleme_gun", 7))
-    hatlar = tum_hatlar()
-    log.info(f"{len(hatlar)} hat, {C.iso(bitis)}'e kadar")
+    hatlar = grup(tum_hatlar(), an)
+    log.info(f"{len(hatlar)} hatlık grup ({', '.join(hatlar[:5])}…), {C.iso(bitis)}'e kadar")
     turlar = topla(hatlar, bitis.timestamp())
     if turlar:
         kaydet(turlar, KLASOR, an.date().isoformat(), an.strftime("%H%M"))
