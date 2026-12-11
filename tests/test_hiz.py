@@ -49,3 +49,14 @@ def test_parcalar():
     assert len(p) > 1 and all(len(x) <= 500_000 for x in p)
     geri = np.frombuffer(zlib.decompress(b"".join(p)), dtype=np.uint8).reshape(60000, hiz.DILIM)
     assert np.array_equal(geri, tablo[:, 3, :])
+
+
+def test_kalibrasyon():
+    s = [0.0] * 8
+    a, b = list(s), list(s)
+    a[2], b[6] = 100.0, 100.0
+    k = hiz.kalibrasyon([(1.5, a), (0.8, b)], None)
+    assert abs(k[2] - 1.5) < 1e-6 and abs(k[6] - 0.8) < 1e-6 and abs(k[0] - 1.15) < 1e-6
+    k2 = hiz.kalibrasyon([(2.0, a)], np.ones(8, dtype=np.float32))
+    assert abs(k2[2] - 1.2) < 1e-6 and abs(k2[0] - 1.2) < 1e-6
+    assert np.array_equal(hiz.kalibrasyon([], None), np.ones(8, dtype=np.float32))

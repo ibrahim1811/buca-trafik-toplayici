@@ -11,6 +11,9 @@ class SahteY:
     def __init__(self, cfg=None):
         self.yazilan = {}
 
+    def gun_tomtom_oku(self, tarih):
+        return [{"rota": "yer_git", "alternatif": 0, "ts": "2026-12-11T08:05:00+03:00", "su_an_sn": 60}]
+
     def belge_yaz(self, kol, id_, doc):
         self.yazilan[(kol, id_)] = doc
 
@@ -38,7 +41,9 @@ def _hazirla(tmp_path, monkeypatch):
     y = SahteY()
     monkeypatch.setattr(karo_gece.arsiv, "indir", indir)
     monkeypatch.setattr(karo_gece.arsiv, "yukle", lambda tag, dosyalar, repo=None: yuklenen.append((tag, [p.name for p in dosyalar])))
-    monkeypatch.setattr(karo_gece, "ayarlar", lambda: {"saat_dilimi": "Europe/Istanbul"})
+    monkeypatch.setattr(karo_gece, "ayarlar", lambda: {"saat_dilimi": "Europe/Istanbul",
+                                                         "konumlar": {"ev": {"enlem": 38.0, "boylam": 27.0}},
+                                                         "yerler": [{"id": "yer", "enlem": 38.0, "boylam": 27.002}]})
     monkeypatch.setattr(karo_gece, "Yukleyici", lambda c: y)
     monkeypatch.setattr(karo_gece, "KLASOR", tmp_path)
     monkeypatch.setattr(sys, "argv", ["karo_gece.py", "--tarih", "2026-12-11"])
@@ -69,3 +74,11 @@ def test_gece_hiz_tablosu(tmp_path, monkeypatch):
     assert ("hiz-guncel", ["tablo.npz"]) in yuklenen
     with np.load(tmp_path / "tablo.npz") as d:
         assert d["tablo"][:, 4, 4].max() == 25 and "2026-12-11" in d["tarihler"].tolist()
+
+
+def test_gece_kalibrasyon(tmp_path, monkeypatch):
+    y, yuklenen = _hazirla(tmp_path, monkeypatch)
+    karo_gece.main()
+    with np.load(tmp_path / "katsayi.npz") as d:
+        assert d["katsayi"][6] > 1.0 and d["tarih"] == "2026-12-11"
+    assert ("hiz-guncel", ["katsayi.npz"]) in yuklenen

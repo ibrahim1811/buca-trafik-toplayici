@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from bulut import ayarlar
-from collector import ag, arsiv, hiz, ilce
+from collector import ag, arsiv, hiz, ilce, yerler, yonlendirme
 from collector import config as C
 from collector.firestore import Yukleyici
 from collector.karo import HucreKaydi
@@ -35,7 +35,38 @@ def serbest_oku(yol: Path) -> tuple[np.ndarray | None, str]:
         return d["serbest"], str(d["tarih"])
 
 
-def hiz_tablosu(y, kayit: HucreKaydi, goruntuler: dict, tarih: str, guncelleme: str) -> None:
+def kalibre_et(y, cfg: dict, a, tablo: np.ndarray, tarih: str) -> None:
+    from datetime import datetime
+    try:
+        kayitlar = y.gun_tomtom_oku(tarih)
+        rotalar = {r["id"]: r for r in yerler.araba_rotalari(cfg)}
+    except Exception as e:
+        log.warning(f"Kalibrasyon verisi okunamadı: {e}")
+        return
+    secilen = {}
+    for k in kayitlar:
+        if k.get("alternatif", 0) == 0 and k.get("su_an_sn") and k.get("rota") in rotalar:
+            secilen.setdefault((k["rota"], k["ts"][11:13]), k)
+    ornekler = []
+    for (rid, _), k in secilen.items():
+        r = rotalar[rid]
+        sonuc = yonlendirme.rota(a, tablo, (r["a"]["enlem"], r["a"]["boylam"]), (r["b"]["enlem"], r["b"]["boylam"]),
+                                 datetime.fromisoformat(k["ts"]), "hizli")
+        if sonuc and sonuc["sure_sn"] > 0:
+            ornekler.append((k["su_an_sn"] / sonuc["sure_sn"], sonuc["sinif_sn"]))
+    yol = KLASOR / "katsayi.npz"
+    eski = None
+    if yol.exists():
+        with np.load(yol) as d:
+            eski = d["katsayi"]
+    katsayi = hiz.kalibrasyon(ornekler, eski)
+    with open(yol, "wb") as f:
+        np.savez_compressed(f, katsayi=katsayi, tarih=np.array(tarih), n=np.array(len(ornekler)))
+    arsiv.yukle("hiz-guncel", [yol])
+    log.info(f"Kalibrasyon: {len(ornekler)} örnek, katsayı {np.round(katsayi, 2).tolist()}")
+
+
+def hiz_tablosu(y, cfg: dict, kayit: HucreKaydi, goruntuler: dict, tarih: str, guncelleme: str) -> None:
     if not (KLASOR / "ag.npz").exists() and not arsiv.indir("ag-v1", "ag.npz", KLASOR):
         log.warning("Yol ağı (ag-v1) yok, hız tablosu atlandı")
         return
@@ -43,7 +74,7 @@ def hiz_tablosu(y, kayit: HucreKaydi, goruntuler: dict, tarih: str, guncelleme: 
     eslesme = hiz.eslestir(a, np.array(kayit.enlem), np.array(kayit.boylam))
     log.info(f"Hücre→kenar: {(eslesme >= 0).sum()}/{len(eslesme)} eşleşti, {len(np.unique(eslesme[eslesme >= 0]))} kenar")
     tablo, tarihler = None, []
-    if arsiv.indir("hiz-guncel", "tablo.npz", KLASOR) and (KLASOR / "tablo.npz").exists():
+    if arsiv.indir("hiz-guncel", "*.npz", KLASOR) and (KLASOR / "tablo.npz").exists():
         with np.load(KLASOR / "tablo.npz") as d:
             if d["tablo"].shape[0] == len(a.kenar_u):
                 tablo, tarihler = d["tablo"].copy(), d["tarihler"].tolist()
@@ -56,6 +87,7 @@ def hiz_tablosu(y, kayit: HucreKaydi, goruntuler: dict, tarih: str, guncelleme: 
         with open(KLASOR / "tablo.npz", "wb") as f:
             np.savez_compressed(f, tablo=tablo, tarihler=np.array(tarihler, dtype=str))
         arsiv.yukle("hiz-guncel", [KLASOR / "tablo.npz"])
+        kalibre_et(y, cfg, a, tablo, tarih)
     parcalar = hiz.parcalar(tablo, gun)
     for i, p in enumerate(parcalar):
         y.belge_yaz("trafik_hiz", f"{gun + 1}_{i}", {"gun": gun + 1, "parca": i, "toplam": len(parcalar), "veri": p,
@@ -93,7 +125,7 @@ def main() -> int:
     guncelleme = C.iso(C.simdi(cfg))
     y.belge_yaz("trafik_ilce", tarih, {"tarih": tarih, "ilceler": ozet, "guncelleme": guncelleme})
     log.info(f"İlçe özeti yazıldı: {len(ozet)} ilçe")
-    hiz_tablosu(y, kayit, goruntuler, tarih, guncelleme)
+    hiz_tablosu(y, cfg, kayit, goruntuler, tarih, guncelleme)
     return 0
 
 

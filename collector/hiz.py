@@ -77,3 +77,15 @@ def hiz_dizisi(tablo: np.ndarray, a: Ag, gun: int, d: int) -> np.ndarray:
 def parcalar(tablo: np.ndarray, gun: int, boyut: int = 900_000) -> list[bytes]:
     veri = zlib.compress(np.ascontiguousarray(tablo[:, gun, :]).tobytes(), 9)
     return [veri[i:i + boyut] for i in range(0, len(veri), boyut)]
+
+
+def kalibrasyon(ornekler: list[tuple[float, list[float]]], eski: np.ndarray | None) -> np.ndarray:
+    if not ornekler:
+        return np.ones(8, dtype=np.float32) if eski is None else eski.astype(np.float32)
+    w = np.array([s for _, s in ornekler], dtype=np.float64)
+    r = np.array([o for o, _ in ornekler], dtype=np.float64)
+    payda = w.sum(axis=0)
+    genel = float(np.median(r))
+    yeni = np.where(payda > 0, (w * r[:, None]).sum(axis=0) / np.maximum(payda, 1e-9), genel)
+    yeni = np.clip(yeni, 0.5, 3.0)
+    return (yeni if eski is None else 0.8 * eski + 0.2 * yeni).astype(np.float32)
