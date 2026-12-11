@@ -33,6 +33,12 @@ class Yukleyici:
         tarih, saat = kayit["ts"][:10], kayit["ts"][11:16].replace(":", "")
         self._gun(tarih).collection("tomtom").document(f"{saat}_{kayit['rota']}_{kayit.get('alternatif', 0)}").set(kayit)
 
+    def araliklari_oku(self) -> dict:
+        return {d.id: d.to_dict() for d in self.db.collection("trafik_aralik").stream()}
+
+    def aralik_yaz(self, hy_id: str, doc: dict):
+        self.db.collection("trafik_aralik").document(hy_id).set(doc)
+
     def yollar_oku(self) -> dict:
         return {d.id: (d.to_dict() or {}).get("yollar", {}) for d in self.db.collection("trafik_yollar").stream()}
 
