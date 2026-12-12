@@ -17,6 +17,10 @@ ORAN_SINIR = (0.4, 3.0)
 GECMIS_AGIRLIK = 40
 GUNLUK_AGIRLIK = 10
 MIN_ORNEK = 3
+GENEL_MIN_ORNEK = 30
+SONUM_ORNEK = 5
+MAKS_HIZ_MS = 20
+SURUM = 2  # 1: donmuş otobüs konumları karışmış ölçümler
 
 
 def kova(an: datetime) -> str:
@@ -55,7 +59,8 @@ def seferler(gozlemler: list[tuple[float, float]]) -> list[list[tuple[float, flo
     """(zaman, güzergah_m) dizisini güzergah boyunca ileri giden kesintisiz parçalara böler."""
     parcalar, parca = [], []
     for t, s in gozlemler:
-        if parca and (t - parca[-1][0] > MAKS_ARALIK_SN or s < parca[-1][1] - GERI_TOLERANS_M):
+        if parca and (t - parca[-1][0] > MAKS_ARALIK_SN or s < parca[-1][1] - GERI_TOLERANS_M
+                      or s - parca[-1][1] > MAKS_HIZ_MS * max(t - parca[-1][0], 1)):
             parcalar.append(parca)
             parca = []
         if parca and s < parca[-1][1]:
@@ -129,10 +134,14 @@ def ornekler(hazir: list[dict], konum_kayitlari: list[dict], hat_kayitlari: list
     return sonuc
 
 
-def guncelle(mevcut: dict | None, hy: dict, kova_ornekleri: dict) -> dict:
+def guncelle(mevcut: dict | None, hy: dict, kova_ornekleri: dict, tarih: str | None = None) -> dict:
     doc = mevcut or {}
-    if doc.get("bolum_sinirlari") != hy["bolum_sinirlari"]:
-        doc = {"bolum_sinirlari": hy["bolum_sinirlari"], "kovalar": {}}
+    if doc.get("bolum_sinirlari") != hy["bolum_sinirlari"] or doc.get("surum") != SURUM:
+        doc = {"surum": SURUM, "bolum_sinirlari": hy["bolum_sinirlari"], "kovalar": {}}
+    if tarih:
+        if tarih in doc.get("tarihler", []):
+            return doc
+        doc["tarihler"] = (doc.get("tarihler", []) + [tarih])[-60:]
     kovalar = doc.setdefault("kovalar", {})
     genel = defaultdict(list)
     for kv, bolumler in kova_ornekleri.items():
@@ -189,6 +198,6 @@ def carpan(doc: dict | None, bolum: int, an: datetime) -> tuple[float, int]:
     komsular = [f"{asil[:2]}_{(an.hour + d) % 24:02d}" for d in (-1, 1)]
     for anahtar in [asil, diger, *komsular, "genel"]:
         v = kovalar.get(anahtar, {}).get(b)
-        if v and v["n"] >= MIN_ORNEK:
-            return v["f"], v["n"]
+        if v and v["n"] >= (GENEL_MIN_ORNEK if anahtar == "genel" else MIN_ORNEK):
+            return round(1 + (v["f"] - 1) * v["n"] / (v["n"] + SONUM_ORNEK), 3), v["n"]
     return 1.0, 0

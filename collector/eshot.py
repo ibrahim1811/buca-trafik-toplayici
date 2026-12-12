@@ -74,18 +74,44 @@ def iztek_get(yol: str):
     return veri
 
 
+class KonumSecici:
+    """İZTEK aynı otobüsü donmuş eski konumlarıyla birlikte, sırasız döndürür; canlı olan en son değişendir."""
+
+    def __init__(self):
+        self.ilk_gorulme: dict = {}
+        self.tur = 0
+
+    def sec(self, hat: str, kayitlar: list[dict]) -> list[dict]:
+        self.tur += 1
+        adaylar: dict = {}
+        for b in kayitlar:
+            adaylar.setdefault(b["otobus_id"], {}).setdefault((b["enlem"], b["boylam"]), b)
+        secilen = []
+        for otobus_id, konumlar in adaylar.items():
+            gecmis = self.ilk_gorulme.setdefault((hat, otobus_id), {})
+            for k in konumlar:
+                gecmis.setdefault(k, self.tur)
+            en_yeni = max(gecmis.values())
+            canli = [b for k, b in konumlar.items() if gecmis[k] == en_yeni]
+            if len(canli) == 1:
+                secilen.append(canli[0])
+        return secilen
+
+
+_secici = KonumSecici()
+
+
 def hat_konumlari(hat: str) -> tuple[list, dict]:
     ham = iztek_get(f"hatotobuskonumlari/{hat}")
     if ham.get("HataVarMi"):
         raise EshotHatasi(ham.get("HataMesaj") or "İZTEK hat konumu hatası")
-    gorulen, otobusler = set(), []
+    kayitlar = []
     for b in ham.get("HatOtobusKonumlari") or []:
         enlem, boylam = hesap.koordinat(b.get("KoorX", 0)), hesap.koordinat(b.get("KoorY", 0))
-        if not enlem or not boylam or b.get("OtobusId") in gorulen:
+        if not enlem or not boylam:
             continue
-        gorulen.add(b.get("OtobusId"))
-        otobusler.append({"otobus_id": b.get("OtobusId"), "enlem": enlem, "boylam": boylam, "yon": b.get("Yon")})
-    return otobusler, ham
+        kayitlar.append({"otobus_id": b.get("OtobusId"), "enlem": enlem, "boylam": boylam, "yon": b.get("Yon")})
+    return _secici.sec(hat, kayitlar), ham
 
 
 def durak_yaklasanlar(durak_id: int) -> tuple[list, list]:

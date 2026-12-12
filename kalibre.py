@@ -38,7 +38,7 @@ def main():
             log.info(f"{hy['id']}: ölçüm yok — {neden}; ortak çarpan kullanılacak")
             continue
         adet = sum(len(v) for b in kv.values() for v in b.values())
-        doc = kalibrasyon.guncelle(mevcut.get(hy["id"]), hy, kv)
+        doc = kalibrasyon.guncelle(mevcut.get(hy["id"]), hy, kv, tarih)
         genel = doc["kovalar"].get("genel", {})
         log.info(f"{hy['id']}: {adet} ölçüm · bölüm çarpanları " + ", ".join(f"{b}:{v['f']}" for b, v in sorted(genel.items(), key=lambda x: int(x[0]))))
         if not args.kuru:

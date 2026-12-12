@@ -118,7 +118,9 @@ class Yukleyici:
         islem(self.db.transaction())
 
     def kalibrasyonlari_oku(self) -> dict:
-        return {d.id: d.to_dict() for d in self.db.collection("trafik_kalibrasyon").stream()}
+        from .kalibrasyon import SURUM
+        belgeler = {d.id: d.to_dict() for d in self.db.collection("trafik_kalibrasyon").stream()}
+        return {k: v for k, v in belgeler.items() if v.get("surum") == SURUM}
 
     def kalibrasyon_yaz(self, hy_id: str, doc: dict):
         self.db.collection("trafik_kalibrasyon").document(hy_id).set(doc)
