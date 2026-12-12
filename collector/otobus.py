@@ -1,6 +1,8 @@
 # Otobüs süresi = TomTom otobüs modunda hattın kendi güzergahındaki yol süresi + durak sayısı × durak kaybı × durma olasılığı.
+import json
 import logging
 from datetime import datetime
+from pathlib import Path
 
 from . import config as C
 from . import eshot, hesap
@@ -12,6 +14,8 @@ ROUTING = "https://api.tomtom.com/routing/1/calculateRoute/{a}:{b}/json"
 DESTEK_NOKTA = 150
 DURAK_ESLESME_M = 35
 AYNI_DURAK_M = 80
+GTFS_ESLESME_M = 150
+DURAK_SIRA_DOSYA = Path(__file__).with_name("durak_sira.json")
 BINIS_MAKS_M = 800
 DURAK_KAYBI_SN = 26
 BOLUM_M = 2000
@@ -58,10 +62,59 @@ def bolum_sinirlari(uzunluk_m: float) -> list[int]:
     return [round(50 + i * adim) for i in range(adet + 1)]
 
 
+def _sirali_konum(noktalar: list, duraklar: list[dict]) -> list[tuple[int, float]]:
+    """Durakları sırayı bozmadan güzergaha oturtur; aynı yoldan iki kez geçen hatlarda doğru geçişi seçer."""
+    if not duraklar:
+        return []
+    uzaklik = [[hesap.haversine_m(d["enlem"], d["boylam"], e, b) for e, b in noktalar] for d in duraklar]
+    maliyet = [u * u for u in uzaklik[0]]
+    izler = []
+    for satir in uzaklik[1:]:
+        iz, en = [], 0
+        for j in range(len(noktalar)):
+            if maliyet[j] < maliyet[en]:
+                en = j
+            iz.append(en)
+        maliyet = [maliyet[iz[j]] + satir[j] ** 2 for j in range(len(noktalar))]
+        izler.append(iz)
+    j = min(range(len(noktalar)), key=maliyet.__getitem__)
+    yerler = [j]
+    for iz in reversed(izler):
+        j = iz[j]
+        yerler.append(j)
+    yerler.reverse()
+    return [(j, uzaklik[n][j]) for n, j in enumerate(yerler)]
+
+
+def _resmi_duraklar(idler: list[int], bilgi: dict[int, dict], noktalar: list, km: list[float]) -> list[dict]:
+    adaylar = [bilgi[i] for i in idler if i in bilgi]
+    adaylar = [d for d in adaylar if _en_yakin(noktalar, d["enlem"], d["boylam"])[1] <= GTFS_ESLESME_M]
+    return [{"durak_id": d["durak_id"], "ad": d["ad"], "enlem": d["enlem"], "boylam": d["boylam"], "konum_m": round(km[i])}
+            for d, (i, uzaklik) in zip(adaylar, _sirali_konum(noktalar, adaylar)) if uzaklik <= GTFS_ESLESME_M]
+
+
+def _tahmini_duraklar(idler: list[int], bilgi: dict[int, dict], noktalar: list, km: list[float]) -> list[dict]:
+    duraklar = []
+    for durak_id in idler:
+        d = bilgi[durak_id]
+        i, uzaklik = _en_yakin(noktalar, d["enlem"], d["boylam"])
+        if uzaklik <= DURAK_ESLESME_M:
+            duraklar.append({"durak_id": durak_id, "ad": d["ad"], "enlem": d["enlem"], "boylam": d["boylam"], "konum_m": round(km[i])})
+    duraklar.sort(key=lambda d: d["konum_m"])
+    tekil = []
+    for d in duraklar:
+        if tekil and tekil[-1]["ad"] == d["ad"] and d["konum_m"] - tekil[-1]["konum_m"] < AYNI_DURAK_M:
+            continue
+        tekil.append(d)
+    return tekil
+
+
 def hazirla(cfg: dict) -> list[dict]:
     """Her hat ve yön için güzergah, üzerindeki duraklar ve eve en yakın biniş durağı."""
     statik = eshot.hatlar_statik_olustur(cfg["hatlar"])
     durak_bilgi = {d["durak_id"]: d for d in statik["duraklar"]}
+    tum_duraklar = eshot.durak_bilgileri()
+    sira = json.loads(DURAK_SIRA_DOSYA.read_text(encoding="utf-8"))
     ev = cfg["konumlar"].get("ev", {})
     ev_durak_idleri = {int(d["durak_id"]) for d in cfg.get("ev_duraklari", [])}
     sonuc = []
@@ -72,18 +125,10 @@ def hazirla(cfg: dict) -> list[dict]:
                 log.warning(f"Hat {hat} {yon}: güzergah verisi yok")
                 continue
             km = _kumulatif(noktalar)
-            duraklar = []
-            for durak_id in h["durak_idleri"]:
-                d = durak_bilgi[durak_id]
-                i, uzaklik = _en_yakin(noktalar, d["enlem"], d["boylam"])
-                if uzaklik <= DURAK_ESLESME_M:
-                    duraklar.append({"durak_id": durak_id, "ad": d["ad"], "enlem": d["enlem"], "boylam": d["boylam"], "konum_m": round(km[i])})
-            duraklar.sort(key=lambda d: d["konum_m"])
-            tekil = []
-            for d in duraklar:
-                if tekil and tekil[-1]["ad"] == d["ad"] and d["konum_m"] - tekil[-1]["konum_m"] < AYNI_DURAK_M:
-                    continue
-                tekil.append(d)
+            tekil = _resmi_duraklar(sira.get(hat, {}).get(yon, []), tum_duraklar, noktalar, km)
+            if len(tekil) < 2:
+                log.warning(f"Hat {hat} {yon}: resmi durak sırası yok, yakınlığa göre eşleniyor")
+                tekil = _tahmini_duraklar(h["durak_idleri"], durak_bilgi, noktalar, km)
 
             binis = None
             tercih = [d for d in tekil if d["durak_id"] in ev_durak_idleri]

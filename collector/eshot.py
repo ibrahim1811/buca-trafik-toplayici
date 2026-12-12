@@ -231,6 +231,12 @@ def durak_hatlari(r: dict) -> set[str]:
     return {h.strip() for h in re.split(r"[-,\s]+", r.get("DURAKTAN_GECEN_HATLAR") or "") if h.strip()}
 
 
+def durak_bilgileri() -> dict[int, dict]:
+    return {int(r["DURAK_ID"]): {"durak_id": int(r["DURAK_ID"]), "ad": r["DURAK_ADI"].strip(),
+                                 "enlem": hesap.koordinat(r["ENLEM"]), "boylam": hesap.koordinat(r["BOYLAM"])}
+            for r in tablo("duraklar")}
+
+
 def hatlar_statik_olustur(hatlar: list[str]) -> dict:
     guzergah: dict = {h: {"1": [], "2": []} for h in hatlar}
     for r in tablo("guzergahlar"):

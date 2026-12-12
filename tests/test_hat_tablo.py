@@ -41,3 +41,9 @@ def test_birlestir_ve_belge():
     doc2 = hat_tablo.birlestir(doc, HY, yeni["9_gidis"], "2026-12-12")
     assert doc2["bolum"]["hi_08"] == pytest.approx([1745, 980], rel=0.01) and doc2["tarihler"] == ["2026-12-11", "2026-12-12"]
     assert hat_tablo.birlestir(doc2, HY, yeni["9_gidis"], "2026-12-12") is doc2
+
+
+def test_durak_listesi_degisince_eski_bolum_tasinmaz():
+    eski = hat_tablo.birlestir(None, HY, {"bolum": {"hi_08": [[100.0], [100.0]]}}, "2026-12-11")
+    degisen = {**HY, "duraklar": [{**d, "durak_id": d["durak_id"] + 100} for d in HY["duraklar"]]}
+    assert hat_tablo.birlestir(eski, degisen, {}, "2026-12-12")["bolum"] == {}

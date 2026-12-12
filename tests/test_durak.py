@@ -73,3 +73,27 @@ def test_durak_arasi_tam_ad_oncelikli():
     h["duraklar"][3]["ad"] = "Şirinyer"
     k = otobus.kayit(h, AN, ozet(), progress(), ESIK)
     assert otobus.durak_arasi(k, "kolej", "şirinyer")["inis"]["id"] == 4
+
+
+def test_resmi_sira_karsilikli_duragin_dogru_yonunu_secer(monkeypatch, tmp_path):
+    nokta = [(38.40, 27.20 + i * 0.001) for i in range(11)]
+    durak = {1: ("Baş", 38.40, 27.20), 2: ("Kolej", 38.4001, 27.205), 3: ("Kolej", 38.3999, 27.205), 4: ("Son", 38.40, 27.21)}
+    tablolar = {
+        "duraklar": [{"DURAK_ID": str(i), "DURAK_ADI": a, "ENLEM": str(e), "BOYLAM": str(b), "DURAKTAN_GECEN_HATLAR": "875"}
+                     for i, (a, e, b) in durak.items()],
+        "guzergahlar": [{"HAT_NO": "875", "YON": y, "ENLEM": str(e), "BOYLAM": str(b)}
+                        for y, n in (("1", nokta), ("2", nokta[::-1])) for e, b in n],
+        "hatlar": [],
+    }
+    monkeypatch.setattr(otobus.eshot, "tablo", lambda ad: tablolar[ad])
+    dosya = tmp_path / "sira.json"
+    dosya.write_text('{"875": {"gidis": [1, 3, 4], "donus": [4, 2, 1]}}', encoding="utf-8")
+    monkeypatch.setattr(otobus, "DURAK_SIRA_DOSYA", dosya)
+    hazir = {h["yon"]: [d["durak_id"] for d in h["duraklar"]] for h in otobus.hazirla({"hatlar": ["875"], "konumlar": {}})}
+    assert hazir == {"gidis": [1, 3, 4], "donus": [4, 2, 1]}
+
+
+def test_sirali_konum_ayni_yoldan_iki_gecisi_ayirir():
+    nokta = [(38.40, 27.20 + i * 0.001) for i in (0, 1, 2, 3, 2, 1, 0)]
+    d = [{"enlem": 38.40, "boylam": 27.20 + i * 0.001} for i in (1, 3, 1)]
+    assert [i for i, _ in otobus._sirali_konum(nokta, d)] == [1, 3, 5]

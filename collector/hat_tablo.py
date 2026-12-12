@@ -83,11 +83,12 @@ def birlestir(eski: dict | None, hy: dict, yeni: dict, tarih: str) -> dict:
     if eski and tarih in eski.get("tarihler", []):
         return eski
     n = len(hy["duraklar"]) - 1
+    ayni_duraklar = [d["id"] for d in (eski or {}).get("duraklar", [])] == [d["durak_id"] for d in hy["duraklar"]]
     doc = {
         "hat": hy["hat"], "yon": hy["yon"], "ad": hy.get("ad", ""),
         "duraklar": [{"id": d["durak_id"], "ad": d["ad"], "m": d["konum_m"], "enlem": d["enlem"], "boylam": d["boylam"]} for d in hy["duraklar"]],
         "aralik": dict((eski or {}).get("aralik", {})),
-        "bolum": {k: list(v) for k, v in (eski or {}).get("bolum", {}).items() if len(v) == n},
+        "bolum": {k: list(v) for k, v in (eski or {}).get("bolum", {}).items() if ayni_duraklar and len(v) == n},
         "tarihler": ((eski or {}).get("tarihler", []) + [tarih])[-60:],
     }
     for k, v in yeni.get("aralik", {}).items():
