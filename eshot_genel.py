@@ -39,15 +39,15 @@ def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.ha
           bekle_fn=time.sleep, aralik_sn: float = ARALIK_SN, tur_fn=None) -> list[dict]:
     turlar = []
     ardisik = engel = 0
-    while simdi_fn() < bitis and engel < ENGEL_ESIGI:
+    while simdi_fn() < bitis:
         tur = {"bas": int(simdi_fn()), "hatlar": {}}
         for hat in hatlar:
-            if simdi_fn() >= bitis or engel >= ENGEL_ESIGI:
+            if simdi_fn() >= bitis:
                 break
             t0 = simdi_fn()
             try:
                 otobusler, _ = konum_fn(hat)
-                ardisik = 0
+                ardisik = engel = 0
                 if otobusler:
                     tur["hatlar"][hat] = {"t": int(t0), "o": [[b["otobus_id"], round(b["enlem"], 5), round(b["boylam"], 5), b.get("yon")] for b in otobusler]}
             except Exception as e:
@@ -56,7 +56,12 @@ def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.ha
                 if any(k in str(e) for k in ENGEL_KODLARI):
                     engel += 1
                     if engel >= ENGEL_ESIGI:
-                        log.error(f"İZTEK erişimi reddediyor ({hata_metni(e)}); ana toplayıcıyı korumak için bu blok durduruldu")
+                        sure = min(GERI_CEKILME_SN, max(0.0, bitis - simdi_fn()))
+                        log.warning(f"İZTEK erişimi reddediyor ({hata_metni(e)}); {round(sure)} sn sonra tek istekle yeniden denenecek")
+                        bekle_fn(sure)
+                        engel = ENGEL_ESIGI - 1
+                        ardisik = 0
+                        continue
                 if isinstance(e, eshot.EshotHatasi):
                     ardisik = 0
                 else:

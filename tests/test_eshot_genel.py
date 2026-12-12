@@ -84,17 +84,33 @@ def test_geri_cekilme_bitisi_asmaz():
     assert max(bekleyisler) <= 12.0
 
 
-def test_yetki_hatasinda_durur():
+def _yetki_kosusu(reddet):
     saat, cagri = [0.0], []
 
     def konum(hat):
-        cagri.append(hat)
+        cagri.append(saat[0])
         saat[0] += 0.1
-        raise EshotHatasi("İZTEK HTTP 401")
+        if reddet(cagri[-1]):
+            raise EshotHatasi("İZTEK HTTP 401")
+        return [{"otobus_id": 1, "enlem": 38.4, "boylam": 27.1}], None
 
-    eshot_genel.topla([str(i) for i in range(20)], bitis=1000.0, simdi_fn=lambda: saat[0], konum_fn=konum,
-                      bekle_fn=lambda s: saat.__setitem__(0, saat[0] + s), aralik_sn=1.0)
-    assert len(cagri) == eshot_genel.ENGEL_ESIGI
+    turlar = eshot_genel.topla([str(i) for i in range(20)], bitis=1000.0, simdi_fn=lambda: saat[0], konum_fn=konum,
+                               bekle_fn=lambda s: saat.__setitem__(0, saat[0] + s), aralik_sn=1.0)
+    return turlar, cagri, saat[0]
+
+
+def test_yetki_hatasinda_bekleyip_tek_istekle_dener():
+    _, cagri, son = _yetki_kosusu(lambda t: True)
+    assert son >= 1000.0
+    assert len(cagri) <= eshot_genel.ENGEL_ESIGI + 1000 / eshot_genel.GERI_CEKILME_SN
+    assert all(b - a >= eshot_genel.GERI_CEKILME_SN for a, b in zip(cagri[2:], cagri[3:]))
+
+
+def test_yetki_kesintisi_bitince_toplama_surer():
+    turlar, cagri, _ = _yetki_kosusu(lambda t: 100 <= t < 520)
+    assert sum(100 <= t < 520 for t in cagri) <= 7
+    assert sum(t >= 520 for t in cagri) > 300
+    assert turlar[-1]["hatlar"]
 
 
 def test_grup_donusumlu():
