@@ -123,3 +123,25 @@ def test_grup_donusumlu():
     for s in range(24):
         tum |= set(eshot_genel.grup(hatlar, datetime(2026, 12, 11, s)))
     assert tum == set(hatlar)
+
+
+def test_grup_her_gun_kayar_ve_tum_saatleri_gezer():
+    from datetime import datetime, timedelta
+    hatlar = [str(i) for i in range(448)]
+    saatler = {}
+    for g in range(12):
+        for s in range(6, 24):
+            ilk = eshot_genel.grup(hatlar, datetime(2026, 12, 25, s, 59, 30) + timedelta(days=g))[0]
+            saatler.setdefault(ilk, set()).add(s)
+    assert len(saatler) == 12
+    assert all(v == set(range(6, 24)) for v in saatler.values())
+
+
+def test_acilistan_hemen_once_baslayan_is_bloku_kacirmaz():
+    from datetime import datetime
+    cfg = {"calisma_baslangic": "06:00", "calisma_bitis": "24:00"}
+    saat = iter([datetime(2026, 12, 16, 5, 59, 57), datetime(2026, 12, 16, 6, 0, 2)])
+    an = eshot_genel.acilisi_bekle(datetime(2026, 12, 16, 5, 59, 52), datetime(2026, 12, 16, 6, 59, 30), cfg,
+                                   simdi_fn=lambda c: next(saat), bekle_fn=lambda s: None)
+    assert an == datetime(2026, 12, 16, 6, 0, 2)
+    assert eshot_genel.acilisi_bekle(datetime(2026, 12, 16, 3, 0, 5), datetime(2026, 12, 16, 3, 59, 30), cfg) is None

@@ -31,8 +31,17 @@ def tum_hatlar() -> list[str]:
 
 def grup(hatlar: list[str], an: datetime) -> list[str]:
     n = max(1, -(-len(hatlar) // GRUP_BOYU))
-    sira = (an.timetuple().tm_yday * 24 + an.hour) % n
+    sira = (an.toordinal() + an.hour) % n
     return hatlar[sira::n]
+
+
+def acilisi_bekle(an: datetime, bitis: datetime, cfg: dict, simdi_fn=C.simdi, bekle_fn=time.sleep) -> datetime | None:
+    if not calisma_saatinde(an, cfg) and not calisma_saatinde(bitis, cfg):
+        return None
+    while not calisma_saatinde(an, cfg) and an < bitis:
+        bekle_fn(5)
+        an = simdi_fn(cfg)
+    return an
 
 
 def topla(hatlar: list[str], bitis: float, simdi_fn=time.time, konum_fn=eshot.hat_konumlari,
@@ -121,12 +130,14 @@ def main() -> int:
     bitis = sonraki_hizali(an, args.blok_dk) - timedelta(seconds=30)
     if (bitis - an).total_seconds() < 10 * 60:
         bitis += timedelta(minutes=args.blok_dk)
-    if not calisma_saatinde(an, cfg):
+    baslangic = acilisi_bekle(an, bitis, cfg)
+    if baslangic is None:
         log.info("Çalışma saatleri dışında; bekleniyor")
         time.sleep(max(0, (bitis - an).total_seconds()))
         return 0
+    an = baslangic
     eshot.statik_indir(cfg.get("statik_guncelleme_gun", 7))
-    hatlar = grup(tum_hatlar(), an)
+    hatlar = grup(tum_hatlar(), bitis)
     log.info(f"{len(hatlar)} hatlık grup ({', '.join(hatlar[:5])}…), {C.iso(bitis)}'e kadar")
     tur_fn = None
     if cfg.get("pano_yaz", True):
