@@ -31,6 +31,7 @@ jobs:
           cache-dependency-path: requirements.txt
       - run: pip install -r requirements.txt
       - name: Topla
+        id: topla
         env:
           TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
           FIREBASE_KEY_JSON: ${{ secrets.FIREBASE_KEY_JSON }}
@@ -51,3 +52,8 @@ jobs:
             gh workflow run oneri.yml --repo "${{ github.repository }}" --ref main
             gh workflow run karo-gece.yml --repo "${{ github.repository }}" --ref main
           fi
+      - name: Yazma hatalarını bildir
+        if: steps.topla.outputs.hata_esigi_asildi == 'true'
+        run: |
+          echo "::error::Firestore'a ${{ steps.topla.outputs.yazma_hatasi }} yazma başarısız oldu (ayrıntı: Topla adımı logu)"
+          exit 1

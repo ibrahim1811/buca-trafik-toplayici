@@ -12,7 +12,7 @@ from collector import config as C
 from collector import eshot, kalibrasyon, karo, otobus, pano, tomtom, yerler, yol
 from collector.firestore import FirestoreSayacDeposu, Yukleyici
 from collector.http import LimitHatasi, hata_metni
-from collector.zamanlama import calisma_saatinde, sonraki_hizali
+from collector.zamanlama import butce_izni, calisma_saatinde, sonraki_hizali
 
 log = logging.getLogger("toplayici")
 
@@ -23,6 +23,10 @@ def ayarlar() -> dict:
     if ek:
         cfg = C._birlestir(cfg, json.loads(ek))
     cfg["eshot_web_kullan"] = False
+    gun = cfg.get("kota_gun") or 31
+    for limit, kota in (("tomtom_gunluk_limit", "tomtom_aylik_kota"), ("karo_gunluk_limit", "karo_aylik_kota")):
+        if cfg.get(kota):
+            cfg[limit] = min(cfg.get(limit) or 10**9, cfg[kota] // gun)
     return cfg
 
 
@@ -124,11 +128,20 @@ def main():
     log.info(f"{len(hazir)} hat-yön güzergahı hazır, {len(kalibrasyonlar) - len(ortaklar)} kalibrasyon yüklendi"
              + (f", ortak çarpan: {', '.join(ortaklar)}" if ortaklar else ""))
 
+    hatalar: dict[str, int] = {}
+
     def guvenli(ad, fn, *arg):
         try:
             fn(*arg)
         except Exception as e:
+            hatalar[ad] = hatalar.get(ad, 0) + 1
             log.error(f"Firestore {ad} yazılamadı: {hata_metni(e)}")
+
+    def tomtom_izni(aralik_dk):
+        if butce_izni(sayac.durum()["gunluk"], cfg["tomtom_gunluk_limit"], an, cfg, aralik_dk):
+            return True
+        log.info(f"TomTom günlük bütçesi bu saate kadar kullanıldı ({sayac.durum()['gunluk']}/{cfg['tomtom_gunluk_limit']}), tur atlandı")
+        return False
 
     def ilk_slot(aralik_dk):
         sonraki = sonraki_hizali(an, aralik_dk)
@@ -151,6 +164,7 @@ def main():
         try:
             karo_oturum.tur(hhmm, os.environ["TOMTOM_API_KEY"])
         except Exception as e:
+            hatalar["karo"] = hatalar.get("karo", 0) + 1
             log.error(f"Karo turu başarısız: {hata_metni(e)}")
     karo_slot = ilk_slot(cfg.get("karo_aralik_dk", 15)) if karo_acik else bitis
     eshot_slot = an.replace(second=0, microsecond=0)
@@ -164,6 +178,10 @@ def main():
         if not calisma_saatinde(an, cfg):
             log.info("Çalışma saatleri dışında, çıkılıyor")
             break
+        if an >= tomtom_slot and not tomtom_izni(cfg["tomtom_aralik_dk"]):
+            tomtom_slot = sonraki_hizali(an, cfg["tomtom_aralik_dk"])
+        if an >= otobus_slot and not tomtom_izni(cfg["otobus_aralik_dk"]):
+            otobus_slot = sonraki_hizali(an, cfg["otobus_aralik_dk"])
         if an >= tomtom_slot:
             ts = C.iso(tomtom_slot)
             kayitlar = tomtom_turu(cfg, sayac, ts, yollar)
@@ -183,7 +201,10 @@ def main():
             log.info("Otobüs: " + ", ".join(f"{k['id']} {round(k['otobus']['su_an_sn'] / 60)} dk (×{k['kalibrasyon']['carpan']})" if "otobus" in k else f"{k['id']} HATA" for k in kayitlar))
             otobus_slot = sonraki_hizali(an, cfg["otobus_aralik_dk"])
         if karo_acik and an >= karo_slot:
-            if karo_is is None or not karo_is.is_alive():
+            karo_aralik = cfg.get("karo_aralik_dk", 15)
+            if not butce_izni(karo_oturum._kullanilan(), cfg["karo_gunluk_limit"], an, cfg, karo_aralik):
+                log.info(f"Karo günlük bütçesi bu saate kadar kullanıldı (limit {cfg['karo_gunluk_limit']}), tur atlandı")
+            elif karo_is is None or not karo_is.is_alive():
                 karo_is = threading.Thread(target=karo_tur, args=(karo_slot.strftime("%H%M"),), daemon=True)
                 karo_is.start()
             else:
@@ -205,8 +226,21 @@ def main():
             if karo_is.is_alive():
                 log.error("Karo turu 10 dk'da bitmedi; tamamlanan turlar yükleniyor")
         karo_oturum.bitir(an.date().isoformat())
-    log.info(f"Bitti. TomTom bu çalışmada: {sayac.durum()['gunluk']} istek")
+    log.info(f"Bitti. TomTom bugün: {sayac.durum()['gunluk']}/{cfg['tomtom_gunluk_limit']} istek")
+    hata_raporu(hatalar, cfg.get("yazma_hata_esigi", 3))
     return 0
+
+
+def hata_raporu(hatalar: dict, esik: int) -> bool:
+    toplam = sum(hatalar.values())
+    asildi = toplam >= esik
+    if toplam:
+        log.error("Yazma hataları: " + ", ".join(f"{k}={v}" for k, v in hatalar.items()) + (" (eşik aşıldı)" if asildi else ""))
+    cikti = os.getenv("GITHUB_OUTPUT")
+    if cikti:
+        with open(cikti, "a", encoding="utf-8") as f:
+            f.write(f"yazma_hatasi={toplam}\nhata_esigi_asildi={'true' if asildi else 'false'}\n")
+    return asildi
 
 
 if __name__ == "__main__":
