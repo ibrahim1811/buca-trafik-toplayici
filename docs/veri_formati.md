@@ -179,7 +179,7 @@ ESHOT "Otobüsüm Nerede" sayfası GitHub IP'lerini engellediği için bulut ver
                      otobus: [{bacaklar: [{hat, yon, binis:{id,ad}, inis:{id,ad}, sure_sn}], bekleme_sn, yurume_m, sure_sn, kaynak, n}]}},
  en_iyi: {araba: [{saat, sure_sn, yol_id, etiket}], otobus: [{saat, sure_sn, ozet}]}}
 ```
-Kova 30 dk. `kaynak: "olcum"` = o gün×dilimde ≥3 kendi ölçümün medyanı; `"profil"` = TomTom ileri tarihli tahmin × öğrenilmiş oran. Otobüs `sure_sn` kapıdan kapıya (yürüme 1,2 m/sn × 1,3 + beklemeler + yolculuk). Gece `oneri.yml` (toplayıcı zinciri 00 saatinde tetikler) üretir.
+Kova 30 dk. `kaynak: "olcum"` = o gün×dilimde ≥3 kendi ölçümün medyanı; `"profil"` = TomTom ileri tarihli tahmin × öğrenilmiş oran. Otobüs `sure_sn` kapıdan kapıya (yürüme 1,2 m/sn × 1,3 + beklemeler + yolculuk). Gece `oneri.yml` (toplayıcı zinciri 00 saatinde tetikler) üretir. Profil sorguları TomTom bütçesi için bölünür: her gece saatlerin üçte biri sorulur, bir gün×saat profili 3 haftada bir yenilenir.
 
 ## Şehir geneli trafik (karo) — 2026-12
 

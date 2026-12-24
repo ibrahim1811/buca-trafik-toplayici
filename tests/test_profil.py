@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from collector import otobus, profil, tomtom
@@ -50,3 +50,10 @@ def test_kota_dolunca_durur(monkeypatch):
     cagri = kur(monkeypatch, patla_sonra=4)
     araba, hat = profil.topla(CFG, None, HY, date(2026, 12, 12), {}, {}, datetime(2026, 12, 12, 0, 30, tzinfo=TZ))
     assert len(cagri) == 5 and len(araba) + len(hat) == 4
+
+
+def test_profil_uc_haftada_tum_saatleri_tarar():
+    cfg = {**CFG, "profil_bolum": 3}
+    haftalar = [profil.gece_saatleri(date(2026, 12, 24) + timedelta(weeks=i), cfg) for i in range(3)]
+    assert all(len(h) == 6 for h in haftalar)
+    assert sorted(sum(haftalar, [])) == list(range(6, 24))

@@ -9,10 +9,11 @@ import time
 from datetime import timedelta
 
 from collector import config as C
-from collector import eshot, kalibrasyon, karo, otobus, pano, tomtom, yerler, yol
+from collector import eshot, kalibrasyon, karo, otobus, pano, profil, tomtom, yerler, yol
 from collector.firestore import FirestoreSayacDeposu, Yukleyici
 from collector.http import LimitHatasi, hata_metni
 from collector.zamanlama import butce_izni, calisma_saatinde, sonraki_hizali
+from collector.zamanlama import tomtom_izni as tomtom_butce_izni
 
 log = logging.getLogger("toplayici")
 
@@ -137,8 +138,10 @@ def main():
             hatalar[ad] = hatalar.get(ad, 0) + 1
             log.error(f"Firestore {ad} yazılamadı: {hata_metni(e)}")
 
+    gece_payi = profil.gece_sorgu_sayisi(cfg, hazir, an.date())
+
     def tomtom_izni(aralik_dk):
-        if butce_izni(sayac.durum()["gunluk"], cfg["tomtom_gunluk_limit"], an, cfg, aralik_dk):
+        if tomtom_butce_izni(sayac.durum()["gunluk"], cfg["tomtom_gunluk_limit"], gece_payi, an, cfg, aralik_dk):
             return True
         log.info(f"TomTom günlük bütçesi bu saate kadar kullanıldı ({sayac.durum()['gunluk']}/{cfg['tomtom_gunluk_limit']}), tur atlandı")
         return False

@@ -23,6 +23,7 @@ CSVLER = {
     "hatlar": "eshot-otobus-hatlari.csv",
     "guzergahlar": "eshot-otobus-hat-guzergahlari.csv",
 }
+CSV_SUTUN = {"duraklar": b"DURAK_ID;", "hatlar": b"HAT_NO;", "guzergahlar": b"HAT_NO;"}
 IZTEK_ARALIK_SN = 1.3
 LIMIT_TEKRAR = (2, 4)
 
@@ -211,7 +212,7 @@ def _csv_oku(yol) -> list[dict]:
 
 def statik_indir(guncelleme_gun: int = 7, zorla: bool = False) -> None:
     C.STATIK.mkdir(parents=True, exist_ok=True)
-    for dosya in CSVLER.values():
+    for ad, dosya in CSVLER.items():
         yol = C.STATIK / dosya
         yas_gun = (time.time() - yol.stat().st_mtime) / 86400 if yol.exists() else None
         if not zorla and yas_gun is not None and yas_gun < guncelleme_gun:
@@ -219,6 +220,8 @@ def statik_indir(guncelleme_gun: int = 7, zorla: bool = False) -> None:
         try:
             yanit = istek("GET", CSV_KOK + dosya, timeout=60)
             yanit.raise_for_status()
+            if CSV_SUTUN[ad] not in yanit.content[:200]:
+                raise EshotHatasi(f"{dosya}: beklenen CSV gelmedi")
             gecici = yol.with_suffix(".tmp")
             gecici.write_bytes(yanit.content)
             gecici.replace(yol)

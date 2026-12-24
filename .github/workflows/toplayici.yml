@@ -30,6 +30,16 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - run: pip install -r requirements.txt
+      - id: gun
+        run: echo "gun=$(date +%F)" >> "$GITHUB_OUTPUT"
+      - name: Son sağlam ESHOT durak/hat dosyaları
+        id: statik
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: static
+          key: eshot-statik-${{ steps.gun.outputs.gun }}
+          restore-keys: eshot-statik-
       - name: Topla
         id: topla
         env:
@@ -38,6 +48,13 @@ jobs:
           TOPLAYICI_CONFIG: ${{ secrets.TOPLAYICI_CONFIG }}
           GH_TOKEN: ${{ github.token }}
         run: python bulut.py --blok-dk "${{ github.event.inputs.blok_dk || '30' }}"
+      - name: ESHOT dosyalarını sakla
+        if: steps.statik.outputs.cache-hit != 'true' && hashFiles('static/eshot-otobus-duraklari.csv') != '' && hashFiles('static/eshot-otobus-hatlari.csv') != '' && hashFiles('static/eshot-otobus-hat-guzergahlari.csv') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: static
+          key: eshot-statik-${{ steps.gun.outputs.gun }}
       - name: Sonraki çalışmayı kuyruğa al
         if: always()
         continue-on-error: true

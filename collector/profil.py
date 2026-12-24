@@ -11,11 +11,21 @@ log = logging.getLogger("toplayici")
 SAATLER = range(6, 24)
 
 
+def gece_saatleri(tarih: date, cfg: dict) -> list[int]:
+    bolum = cfg.get("profil_bolum", 1)
+    hafta = tarih.toordinal() // 7
+    return [h for h in SAATLER if (h + hafta) % bolum == 0]
+
+
+def gece_sorgu_sayisi(cfg: dict, hazir: list[dict], tarih: date) -> int:
+    return len(gece_saatleri(tarih, cfg)) * (len(yerler.araba_rotalari(cfg)) + len(hazir))
+
+
 def saatler(tarih: date, cfg: dict, simdi: datetime | None = None) -> list[str]:
     tz = ZoneInfo(cfg.get("saat_dilimi", "Europe/Istanbul"))
     simdi = simdi or C.simdi(cfg)
     sonuc = []
-    for h in SAATLER:
+    for h in gece_saatleri(tarih, cfg):
         an = datetime.combine(tarih, time(h), tzinfo=tz)
         if an > simdi:
             sonuc.append(an.isoformat())

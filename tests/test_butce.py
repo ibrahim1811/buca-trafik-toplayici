@@ -1,7 +1,9 @@
 from datetime import datetime
 
 import bulut
-from collector.zamanlama import butce_izni, gun_orani
+from collector import config as C
+from collector import profil
+from collector.zamanlama import butce_izni, gun_orani, tomtom_izni, yogun_gun_orani
 
 CFG = {"calisma_baslangic": "06:00", "calisma_bitis": "24:00"}
 
@@ -41,3 +43,33 @@ def test_hata_raporu(tmp_path, monkeypatch):
     yazilan = cikti.read_text(encoding="utf-8")
     assert "yazma_hatasi=2\nhata_esigi_asildi=false" in yazilan
     assert "yazma_hatasi=3\nhata_esigi_asildi=true" in yazilan
+
+
+def test_yogun_oran_sinirlar_ve_artis():
+    cfg = C.VARSAYILAN
+    oranlar = [yogun_gun_orani(t(s, d), cfg) for s in range(6, 24) for d in (0, 30)]
+    assert oranlar[0] == 0 and oranlar == sorted(oranlar) and oranlar[-1] < 1
+    assert yogun_gun_orani(t(3), cfg) == 1.0
+    sabah = yogun_gun_orani(t(9), cfg) - yogun_gun_orani(t(8), cfg)
+    ogle = yogun_gun_orani(t(13), cfg) - yogun_gun_orani(t(12), cfg)
+    assert round(sabah / ogle, 6) == 3
+    assert yogun_gun_orani(t(15), CFG) == gun_orani(t(15), CFG)
+
+
+def test_gece_sorgulari_gunduzu_kapatmaz():
+    cfg = C.VARSAYILAN
+    hazir = [{}] * 14
+    gece = profil.gece_sorgu_sayisi(cfg, hazir, t(6).date())
+    assert gece == 6 * 22
+    kullanilan, sabah_turu, turlar = gece, 0, {"araba": 0, "otobus": 0}
+    for dk in range(6 * 60, 24 * 60, 5):
+        an = t(dk // 60, dk % 60)
+        izinli = [(ad, n) for ad, n, aralik in (("araba", 8, 15), ("otobus", 14, 20))
+                  if dk % aralik == 0 and tomtom_izni(kullanilan, 645, gece, an, cfg, aralik)]
+        for ad, n in izinli:
+            kullanilan += n
+            turlar[ad] += 1
+            sabah_turu += 7 <= an.hour < 10
+    assert sabah_turu >= 9
+    assert min(turlar.values()) >= 10
+    assert 600 <= kullanilan <= 645 + 22

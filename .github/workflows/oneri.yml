@@ -26,6 +26,16 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - run: pip install -r requirements.txt
+      - id: gun
+        run: echo "gun=$(date +%F)" >> "$GITHUB_OUTPUT"
+      - name: Son sağlam ESHOT durak/hat dosyaları
+        id: statik
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: static
+          key: eshot-statik-${{ steps.gun.outputs.gun }}
+          restore-keys: eshot-statik-
       - name: Öneri üret
         env:
           TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
